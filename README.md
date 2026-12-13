@@ -1,39 +1,118 @@
 # Payment Reconciliation Engine
 
-[![PostgreSQL integration tests and isolated demo](https://github.com/simran-kalkeri/payment-reconciliation-engine/actions/workflows/verification.yml/badge.svg?branch=main)](https://github.com/simran-kalkeri/payment-reconciliation-engine/actions/workflows/verification.yml)
+A PostgreSQL-backed engine that reconciles expected collections (a ledger) against bank and UPI settlement files, even when settlements arrive late, are duplicated, carry deducted fees, or have mistyped references.
+
+Manual reconciliation breaks down when settlement files are messy: references drift, the same file is redelivered, amounts differ by fees, and arrivals miss the cutoff. This engine stages every file durably, matches records in exact and fuzzy passes, sends uncertain matches to a human review queue instead of guessing, and lets you replay the same inputs without creating duplicate records. A local dashboard walks through the whole pipeline, from synthetic CSV generation to matching, daily reports, exception review and evaluation against a separate answer key.
+
+[![Verify PostgreSQL and isolated demo](https://github.com/simran-kalkeri/payment-reconciliation-engine/actions/workflows/verification.yml/badge.svg?branch=main)](https://github.com/simran-kalkeri/payment-reconciliation-engine/actions/workflows/verification.yml)
+![Version](https://img.shields.io/badge/version-0.1.0-blue)
 [![Python 3.14](https://img.shields.io/badge/Python-3.14-3776AB?logo=python&logoColor=white)](#tech-stack)
 [![PostgreSQL 17](https://img.shields.io/badge/PostgreSQL-17-4169E1?logo=postgresql&logoColor=white)](#tech-stack)
+[![SQLAlchemy](https://img.shields.io/badge/SQLAlchemy-2.0-D71F00?logo=sqlalchemy&logoColor=white)](#tech-stack)
 [![Docker Compose](https://img.shields.io/badge/Docker-Compose-2496ED?logo=docker&logoColor=white)](compose.yaml)
 
-I built this project to explore how payment reconciliation works when bank or UPI settlements arrive late, contain duplicates, or have inconsistent references. The engine compares expected collections with synthetic settlement data, sends uncertain matches to review, and makes it possible to replay the same files without duplicating records.
+## Table of Contents
 
-The local dashboard shows the pipeline from CSV generation through matching and evaluation. It also provides downloadable daily reports and a workbench for reviewing exceptions.
+- [Features](#features)
+- [Demo / Screenshots](#demo--screenshots)
+- [Tech Stack](#tech-stack)
+- [Project Structure](#project-structure)
+- [Installation & Setup](#installation--setup)
+- [Usage](#usage)
+- [API Documentation](#api-documentation)
+- [Testing](#testing)
+- [Deployment](#deployment)
+- [Contributing](#contributing)
+- [Roadmap / Future Improvements](#roadmap--future-improvements)
+- [License](#license)
+- [Contact / Author](#contact--author)
 
-[Windows shortcut](#windows-shortcut) · [First-time setup](#setup-run-and-test) · [Workflow](#reconciliation-workflow) · [Measured results](#evaluation-and-evidence) · [Tech stack](#tech-stack)
+## Features
 
-## Windows shortcut
+- **Synthetic data generator**: creates a ledger CSV and a settlement CSV with at least 10,000 valid rows and at most 15,000 data rows combined, covering two to seven recent business dates. Each dataset seeds missing, duplicate, late, amount-mismatch and reference-mismatch cases, plus deducted fees, mixed date formats and reference whitespace. The answer key is written separately so matching never sees it.
+- **Durable ingestion and validation**: verifies file hashes, keeps the original bytes, and stages rows in PostgreSQL. Workers parse money with `Decimal`, store integer paise, normalize dates and references, and quarantine invalid rows with reasons. A worker crash rolls back both the claim and the staged rows.
+- **Exact and fuzzy matching**: an exact pass on reference and gross amount, a diagnostic pass that flags unique same-reference amount differences, then a fuzzy pass (RapidFuzz, Damerau–Levenshtein) over equal-gross candidates in the date window. A fuzzy pair must clear a score floor and lead competing candidates on both sides; ties go to review.
+- **Daily reports**: matched and unmatched totals and financial exposure by category, downloadable as CSV, JSON or Markdown, with versioned snapshots per business date and an IST settlement cutoff.
+- **Exception workbench**: inspect source evidence, resolve or reopen a case with an operator name and reason, and keep a full audit history. Optimistic versioning rejects stale updates.
+- **Idempotent replay**: file fingerprints and stable transaction IDs separate redelivery from real duplicate settlements. An identical replay checks the result hash before reusing the report and keeps review history.
+- **Offline evaluation**: precision and recall by error type, false matches by pass, and explanations of misses drawn from recorded candidate evidence.
+- **Isolated matcher container**: an optional Docker image that contains no generator or evaluator code, runs read-only as an unprivileged user, and connects with a restricted database role.
+- **Local dashboard**: a live workflow canvas for Generate → Ingest → Match → Publish → Evaluate → Replay, where each node explains its rules and checks.
 
-If the portable demo is already installed in `.local`, open PowerShell in the project folder and run:
+### Results
 
-```powershell
-.\dashboard.cmd
+On the fixed-seed benchmark in this repository, the matcher linked **12,248 of 12,260 true pairs** with **zero false links** across three business dates. Each missed link had tied candidates and went to review. The fuzzy setting (score 80, margin 6) was frozen on development seed 4242 before scoring held-out seed 90125.
+
+| Exception category | TP | FP | FN | Support | Precision | Recall |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| Missing settlement | 140 | 0 | 12 | 152 | 100% | 92.11% |
+| Duplicate settlement | 140 | 0 | 0 | 140 | 100% | 100% |
+| Amount mismatch | 153 | 0 | 0 | 153 | 100% | 100% |
+| Late settlement | 164 | 0 | 0 | 164 | 100% | 100% |
+| Reference mismatch | 151 | 0 | 12 | 163 | 100% | 92.64% |
+
+On the development seed, score/margin pairs of 80/6, 88/8 and 94/10 missed 12, 22 and 167 links respectively, all with zero false links. The replay check redelivered all four evaluation files and reprocessed 24,844 staged rows with matching business hashes and durable counts. A separate dump and restore verified raw hashes, business snapshots and review counts. The benchmark uses extra CSVs to exercise separate date-format declarations; a dashboard run uses one ledger CSV and one settlement CSV. Details: [benchmark write-up](docs/write-up.md), [case evidence](artifacts/evidence/mistake-analysis.json), [rerun evidence](artifacts/evidence/rerun.json), [review history](artifacts/evidence/review.json), [evidence index](artifacts/evidence/README.md).
+
+## Demo / Screenshots
+
+There is no hosted demo; the dashboard runs locally at [localhost:8765](http://localhost:8765/). A walkthrough of a two-file dashboard run is in the [project write-up (PDF)](docs/project-write-up.pdf), and a sample output is the [May 12 daily report](artifacts/evidence/reports/2025-05-12/report.md).
+
+<!-- Add dashboard screenshots here, e.g. ![Pipeline view](docs/images/pipeline.png) -->
+
+## Tech Stack
+
+| Layer | Technology |
+| --- | --- |
+| Frontend | HTML, CSS and vanilla JavaScript (no build step), served by Python's built-in HTTP server |
+| Backend | Python 3.14, Typer CLI, `Decimal` money parsing, RapidFuzz for reference similarity |
+| Database | PostgreSQL 17, SQLAlchemy 2.0, Psycopg 3, Alembic migrations |
+| Tools & DevOps | Docker and Docker Compose, pytest, GitHub Actions, python-dotenv |
+
+## Project Structure
+
+```text
+payment-reconciliation-engine/
+├── src/reconciliation/        # Python package (installed as the `reconcile` CLI)
+│   ├── cli.py                 # Typer commands: migrate, generate, ingest, worker, reconcile, demo, dashboard, issues ...
+│   ├── generator.py           # Synthetic ledger/settlement CSVs and separate answer key
+│   ├── ingestion.py           # Raw file capture, hashing and staging
+│   ├── normalization.py       # Money, date and reference normalization
+│   ├── matching.py            # Exact, diagnostic and fuzzy matching passes
+│   ├── reconcile.py           # Builds and publishes a reconciliation result
+│   ├── reporting.py           # Daily reports (CSV / JSON / Markdown)
+│   ├── workbench.py           # Exception listing, review and audit history
+│   ├── evaluation.py          # Scores results against the answer key
+│   ├── demo.py                # Fixed-seed end-to-end benchmark
+│   ├── dashboard.py           # Local HTTP server and JSON API
+│   ├── dashboard_pipeline.py  # Background pipeline run for the dashboard
+│   ├── matcher_entry.py       # Entry point for the isolated matcher container
+│   └── web/                   # Dashboard HTML, CSS and JS
+├── migrations/                # Alembic environment and schema versions
+├── tests/                     # Unit, scenario and PostgreSQL integration tests
+├── config/frozen.json         # Matcher configuration frozen from the development seed
+├── scripts/                   # Restricted matcher grants and restore verification
+├── docs/                      # Architecture, business rules, ADRs, runbook, write-ups
+├── artifacts/evidence/        # Committed datasets, answer keys, reports, metrics, test results
+├── Dockerfile                 # Isolated matcher image
+├── compose.yaml               # PostgreSQL service and optional matcher profile
+├── dashboard.cmd              # Windows shortcut for a portable local install in .local
+├── pyproject.toml             # Package metadata and pytest settings
+└── requirements.lock          # Pinned dependencies
 ```
 
-The shortcut starts PostgreSQL if needed, applies migrations, and opens [localhost:8765](http://localhost:8765/). If the project has no `.local` installation, follow the [first-time setup](#setup-run-and-test) below.
+Design background: [architecture](docs/architecture.md), [design decisions](docs/decisions/README.md), [input contracts and business rules](docs/business-rules.md), [implementation plan](docs/implementation-plan.md), [runbook, backup and recovery](docs/runbook.md).
 
-## Prerequisites
+## Installation & Setup
 
-- Python **3.14** with `pip` and `venv`. The project was verified with Python **3.14.4**.
-- **Docker Desktop** running with Docker Compose for the easiest PostgreSQL setup. The Compose file uses PostgreSQL **17.12**. An existing local PostgreSQL server and database can also be used.
-- A web browser. The dashboard uses **8765** and the bundled PostgreSQL service uses **55432**. No Node.js setup is needed.
+### Prerequisites
 
-## Setup, run, and test
+- Python **3.14** with `pip` and `venv` (verified with 3.14.4)
+- **Docker Desktop** with Docker Compose for the bundled PostgreSQL **17.12**, or an existing local PostgreSQL server
+- A web browser. The dashboard uses port **8765** and the bundled database uses **55432**. No Node.js is needed.
 
-Open PowerShell in the project folder, where `README.md` and `compose.yaml` are located.
+### Steps (Windows PowerShell)
 
-### First run on Windows
-
-1. Create the Python environment and install the locked dependencies.
+1. Create the environment and install the locked dependencies:
 
    ```powershell
    python -m venv .venv
@@ -41,21 +120,21 @@ Open PowerShell in the project folder, where `README.md` and `compose.yaml` are 
    .\.venv\Scripts\python.exe -m pip install --no-deps -e .
    ```
 
-2. Create `.env` if it does not exist and open it for editing.
+2. Create `.env` from the example and edit it:
 
    ```powershell
    if (-not (Test-Path .env)) { Copy-Item .env.example .env }
    notepad .env
    ```
 
-   Choose a local password and set these two lines. Replace `YOUR_LOCAL_PASSWORD` in both places. URL encode the password in the database URL if it contains special characters.
+   Choose a local password and use it in both `POSTGRES_PASSWORD` and `RECON_DATABASE_URL` (URL-encode it in the URL if it has special characters):
 
    ```dotenv
    POSTGRES_PASSWORD=YOUR_LOCAL_PASSWORD
    RECON_DATABASE_URL=postgresql+psycopg://reconciliation:YOUR_LOCAL_PASSWORD@127.0.0.1:55432/reconciliation
    ```
 
-3. Start PostgreSQL, initialize the schema, and open the dashboard. Use these same three commands for later starts. If you already have a local PostgreSQL server, point `RECON_DATABASE_URL` at a database you can use for the demo and start at the migration command.
+3. Start PostgreSQL, apply migrations and open the dashboard (use the same three commands for later starts):
 
    ```powershell
    docker compose up -d --wait db
@@ -63,80 +142,44 @@ Open PowerShell in the project folder, where `README.md` and `compose.yaml` are 
    .\.venv\Scripts\reconcile.exe dashboard --local-demo --open-browser
    ```
 
-   Open [localhost:8765](http://localhost:8765/) if the browser does not open automatically. Keep the terminal running. Press **Ctrl+C** to stop the dashboard. If port 8765 is already in use, add `--port 8766` to the dashboard command. Local demo mode is for synthetic data and binds to this computer only.
+   Open [localhost:8765](http://localhost:8765/) if the browser does not open. Press **Ctrl+C** to stop. Add `--port 8766` if 8765 is busy. Local demo mode is for synthetic data and binds to this computer only. If you already run PostgreSQL, point `RECON_DATABASE_URL` at a demo database and start from the `migrate` command.
 
-On macOS or Linux, create the environment with `python3.14 -m venv .venv`, use `.venv/bin/python` and `.venv/bin/reconcile`, and copy `.env.example` to `.env` with `cp`.
+On macOS or Linux, use `python3.14 -m venv .venv`, `.venv/bin/python`, `.venv/bin/reconcile`, and `cp .env.example .env`.
 
-### Run a dashboard demo
+**Windows shortcut:** if the portable demo is already installed in `.local`, run `.\dashboard.cmd`. It starts the local PostgreSQL if needed, applies migrations and opens the dashboard.
 
-1. Open **Pipeline** and click **Generate dataset**. Download the ledger CSV, settlements CSV, manifest, and answer key. The generated files cover two to seven recent business dates. Each new dataset varies the row count and the number of cases of each seeded error type.
-2. Click **Run reconciliation** and follow the stages through **Evaluation**. Click a workflow node to see its rules and checks. The evaluation panel shows the measured table, false matches, and individual explanations for missed links.
-3. Open **Daily reports** to see the dataset that just ran. Select a business date and download the report as CSV, JSON, or Markdown. The **Report version** picker distinguishes saved results for the same day. The settlement cutoff shows which arrivals were eligible, in IST.
-4. Open **Exceptions**, choose an item, and click **Review**. Inspect the source evidence and resolve the case with your name and a reason. The audit history records the decision.
-5. Return to **Pipeline** and click **Run again** to replay the same inputs. Compare the published result IDs and evaluation. To reproduce a saved dataset, use `.\.venv\Scripts\reconcile.exe generate artifacts/work/inputs artifacts/work/truth --from-manifest PATH_TO_MANIFEST`.
+### Environment variables
 
-## Reconciliation workflow
-
-```mermaid
-flowchart LR
-    G["Generate synthetic data"] --> C["Ledger and settlement CSVs"]
-    C --> N["Stage and validate in PostgreSQL"]
-    N --> M["Exact and fuzzy matching"]
-    M --> R["Daily reports and exceptions"]
-    R --> E["Score the results"]
-    G --> K["Separate answer key"]
-    K --> E
-```
-
-| Stage | What it does |
+| Variable | Purpose |
 | --- | --- |
-| **Generate** | Creates two CSVs with at least 10,000 valid rows and at most 15,000 data rows combined. Each dataset includes missing, duplicate, late, amount mismatch, and reference mismatch cases. Settlement rows include deducted fees, mixed date formats, and reference whitespace. |
-| **Ingest and validate** | Verifies both file hashes, retains the original bytes, and stages rows in PostgreSQL. Workers parse money with `Decimal`, store integer paise, normalize dates and references, and quarantine invalid rows with reasons. |
-| **Match** | Attempts exact reference and gross amount matches, then flags unique same-reference amount differences. The fuzzy pass compares references among equal-gross candidates in the date window. A pair must meet the score floor and lead competing candidates on both sides. |
-| **Publish and review** | Publishes matched and unmatched totals and financial exposure by category. The exception workbench shows evidence and preserves each review decision, reason, and history. |
-| **Evaluate** | Compares the published results with the answer key after matching. Shows precision and recall by error type, false matches by pass, and explanations of misses drawn from recorded candidate evidence. |
-| **Replay** | Identifies repeat deliveries using file fingerprints and stable transaction IDs. An identical replay checks the result hash before reusing the report and preserves review history. |
+| `POSTGRES_USER`, `POSTGRES_DB`, `POSTGRES_PORT` | Compose database user, name and host port (defaults: `reconciliation`, `reconciliation`, `55432`) |
+| `POSTGRES_PASSWORD` | Password for the Compose database (required) |
+| `RECON_DATABASE_URL` | SQLAlchemy URL the engine connects to (required) |
+| `RECON_MIGRATION_URL` | Optional separate connection for migrations |
+| `RECON_TEST_DATABASE_URL` | Optional database for the PostgreSQL test suite |
+| `RECON_REQUIRE_POSTGRES` | Set to `1` to make tests fail instead of skip without PostgreSQL |
+| `RECON_MATCHER_URL` | Restricted `recon_matcher` connection used by the isolated matcher |
+| `RECON_RAW_DIR` | Where raw input bytes are retained (default `artifacts/work/raw`) |
 
-## Evaluation and evidence
+## Usage
 
-On the fixed-seed benchmark in this repository, the matcher linked **12,248 of 12,260 true pairs** with **zero false links**. Each missed link had tied candidates and went to review. The benchmark uses extra CSVs to exercise separate date-format declarations. A dashboard run uses one ledger CSV and one settlement CSV.
+### Dashboard walkthrough
 
-| Artifact | Where to find it |
-| --- | --- |
-| Two-file dashboard run | [Project write-up (PDF)](docs/project-write-up.pdf) |
-| Benchmark rationale, precision and recall, and missed cases | [Benchmark write-up and metrics](docs/write-up.md) · [Case evidence](artifacts/evidence/mistake-analysis.json) |
-| Reproducible inputs and answer key | [Evidence index](artifacts/evidence/README.md) |
-| Sample daily reconciliation report | [May 12 report](artifacts/evidence/reports/2025-05-12/report.md) |
-| Rerun and review evidence | [Before and after record counts and result hashes](artifacts/evidence/rerun.json) · [Review history](artifacts/evidence/review.json) |
+1. **Pipeline** → **Generate dataset**. Download the ledger CSV, settlements CSV, manifest and answer key.
+2. **Run reconciliation** and follow the stages through **Evaluation**. Click a workflow node to see its rules and checks.
+3. **Daily reports**: pick a business date and download CSV, JSON or Markdown. **Report version** distinguishes saved results for the same day.
+4. **Exceptions**: choose an item, click **Review**, inspect the evidence and resolve it with your name and a reason.
+5. Back on **Pipeline**, click **Run again** to replay the same inputs and compare result IDs and evaluation.
 
-## Tech stack
-
-| Layer | Technology |
-| --- | --- |
-| Engine | Python 3.14 and `Decimal` for exact money parsing |
-| Data and migrations | PostgreSQL 17, SQLAlchemy, Psycopg, Alembic |
-| Reference matching | RapidFuzz with Damerau–Levenshtein similarity |
-| Dashboard and CLI | HTML, CSS, vanilla JavaScript, Python's HTTP server, and Typer |
-| Local services and verification | Docker Compose, pytest, and GitHub Actions |
-
-## CLI demo and PostgreSQL tests
-
-After starting PostgreSQL and applying migrations, run the fixed-seed CLI demo to reproduce the benchmark:
+### Fixed-seed benchmark
 
 ```powershell
 .\.venv\Scripts\reconcile.exe demo
 ```
 
-The demo writes its reports, evaluation, and replay evidence under `artifacts/work/`. Use `--retune` to compare settings on the development seed before scoring the held-out seed. For the PostgreSQL test suite, add `RECON_TEST_DATABASE_URL` to `.env` with a local test database URL. Its role must be able to create schemas and temporary database roles. Then run:
+Writes reports, evaluation and replay evidence under `artifacts/work/`. Add `--retune` to compare settings on the development seed before scoring the held-out seed. To reproduce a saved dataset: `reconcile generate artifacts/work/inputs artifacts/work/truth --from-manifest PATH_TO_MANIFEST`.
 
-```powershell
-$env:RECON_REQUIRE_POSTGRES = "1"
-.\.venv\Scripts\python.exe -m pytest -q
-```
-
-For a restricted matcher, provision the `recon_matcher` login, apply [matcher grants](scripts/matcher-grants.sql), and set `RECON_MATCHER_URL` to its connection URL using host `db` and port `5432`. Run `.\.venv\Scripts\reconcile.exe demo --isolated --retune` to use the Compose matcher. The matcher image has no generator or evaluator code and mounts only rules and exports. See the [verification evidence](artifacts/evidence/README.md).
-
-## Operator commands
+### Operator commands
 
 | Task | Example |
 | --- | --- |
@@ -144,22 +187,87 @@ For a restricted matcher, provision the `recon_matcher` login, apply [matcher gr
 | Capture and stage a file | `reconcile ingest artifacts/work/inputs/ledger.csv ledger ledger-office` |
 | Check file IDs and validation | `reconcile files` |
 | Process staged rows | `reconcile worker --name local --file 1 --file 2` |
-| Start a persistent worker or inspect readiness | `reconcile worker --watch`, `reconcile health` |
+| Persistent worker / readiness | `reconcile worker --watch`, `reconcile health` |
 | Reconcile explicit file membership | `reconcile reconcile daily 2025-05-12 2025-05-18T00:00:00+05:30 --file 1 --file 2 --sources-complete` |
 | Re-export a published snapshot | `reconcile report 1` |
 | Score exported results offline | `reconcile evaluate artifacts/work/truth/answer_key.json --result artifacts/work/exports/run-1/result.json` |
-| Verify already staged rows and a replay | `reconcile verify-rerun daily 2025-05-12 2025-05-18T00:00:00+05:30 --file 1 --file 2` |
+| Verify staged rows and a replay | `reconcile verify-rerun daily 2025-05-12 2025-05-18T00:00:00+05:30 --file 1 --file 2` |
 | List and inspect reviews | `reconcile issues list --scope daily --status open`, `reconcile issues show 1` |
-| Resolve or reopen | `reconcile issues resolve 1 --version 1 --actor operator --reason "Confirmed with bank"`, `reconcile issues reopen 1 --version 2 --actor operator --reason "Revised statement"` |
+| Resolve or reopen | `reconcile issues resolve 1 --version 1 --actor operator --reason "Confirmed with bank"` |
 | Read audit history | `reconcile issues history 1` |
 
-On Windows, use `.\.venv\Scripts\reconcile.exe` in place of `reconcile` if the virtual environment is not active. Replace example file, result, run, and exception IDs with those from your database. Ingest each file in the manifest and pass its declared `--date-format` when it differs from ISO. Include all applicable file IDs and attest source completeness only after verifying the batch. An incomplete run exports a diagnostic and exits with status 2.
+On Windows, use `.\.venv\Scripts\reconcile.exe` if the environment is not active. Replace IDs with those from your database, and pass `--date-format` when a file's declared format differs from ISO. An incomplete run exports a diagnostic and exits with status 2.
 
-## Project guide
+## API Documentation
 
-- [Implementation plan](docs/implementation-plan.md)
-- [Architecture](docs/architecture.md) and [design decisions](docs/decisions/README.md)
-- [Input contracts and business rules](docs/business-rules.md)
-- [Runbook, backup, and recovery](docs/runbook.md)
-- [One-page project write-up (PDF)](docs/project-write-up.pdf) and [benchmark results](docs/write-up.md)
-- [Synthetic datasets and verification artifacts](artifacts/evidence/README.md)
+The dashboard exposes a small JSON API on `http://localhost:8765`. Outside `--local-demo` mode, requests need the session cookie set by `POST /api/session` with the access key printed by the `dashboard` command. POST requests must be same-origin with `Content-Type: application/json` (bodies up to 8 KB).
+
+| Method | Endpoint | Description |
+| --- | --- | --- |
+| `POST` | `/api/session` | Exchange the access key for a session cookie |
+| `POST` | `/api/datasets` | Generate a new synthetic dataset (`201`) |
+| `GET` | `/api/datasets/current` | Current dataset metadata |
+| `GET` | `/api/datasets/{id}/{file}` | Download `ledger.csv`, `settlements.csv`, `manifest.json` or `answer_key.json` |
+| `POST` | `/api/datasets/{id}/reconcile` | Start the reconciliation pipeline (`202`) |
+| `GET` | `/api/pipeline` | Pipeline status and saved result |
+| `GET` | `/api/reports?scope=daily&day=YYYY-MM-DD` | Report index |
+| `GET` | `/api/reports/{id}[.json\|.csv\|.md]` | One report as JSON, or as a file download |
+| `GET` | `/api/issues?scope=daily&day=YYYY-MM-DD` | Exceptions for a scope and day (optional `status`, `category`, `merchant`, `include_inactive=1`, `after` cursor; 30 per page with `next`) |
+| `GET` | `/api/issues/{id}` | One exception and its audit history |
+| `POST` | `/api/issues/{id}/review` | Resolve or reopen an exception |
+
+Example review request:
+
+```http
+POST /api/issues/1/review
+Content-Type: application/json
+
+{ "action": "resolve", "version": 1, "actor": "operator", "reason": "Confirmed with bank" }
+```
+
+Returns `200` with the updated exception (its `version` incremented), `409` if the version or review state changed, or `404` for an unknown ID. Errors use the shape `{ "error": "message" }`.
+
+## Testing
+
+The suite (`tests/`) has unit, scenario and PostgreSQL integration tests. PostgreSQL tests are skipped unless `RECON_TEST_DATABASE_URL` is set; its role must be able to create schemas and temporary roles.
+
+```powershell
+$env:RECON_REQUIRE_POSTGRES = "1"
+.\.venv\Scripts\python.exe -m pytest -q
+```
+
+The last recorded run (32 tests, 0 failures) is in [`artifacts/evidence/test-results.xml`](artifacts/evidence/test-results.xml). CI runs the same suite plus the isolated held-out demo on every push and pull request ([`verification.yml`](.github/workflows/verification.yml)), and fails if `config/frozen.json` changes.
+
+## Deployment
+
+The project is built to run locally on synthetic data; there is no hosted deployment. The pieces for a containerised setup are in the repo:
+
+- `compose.yaml` runs PostgreSQL 17.12 bound to `127.0.0.1`, plus an `isolated` profile for the matcher.
+- `Dockerfile` builds the matcher image (`python:3.14.4-slim`, no generator or evaluator code, runs as UID 65534, read-only filesystem in Compose).
+
+To run the isolated matcher: create the `recon_matcher` login, apply [`scripts/matcher-grants.sql`](scripts/matcher-grants.sql), set `RECON_MATCHER_URL` with host `db` and port `5432`, then run `reconcile demo --isolated --retune`. See the [runbook](docs/runbook.md) for backup and recovery. Before any real deployment, put the dashboard behind proper authentication and TLS; it is designed for a single local operator.
+
+## Contributing
+
+Contributions and suggestions are welcome.
+
+1. Fork the repository and create a branch (`git checkout -b feature/my-change`).
+2. Install with the locked dependencies and keep changes focused.
+3. Run `python -m pytest -q` against a local PostgreSQL with `RECON_REQUIRE_POSTGRES=1`.
+4. If matching behaviour changes, rerun `reconcile demo --retune` and explain any metric changes.
+5. Open a pull request describing the change and its motivation. CI must pass.
+
+## Roadmap / Future Improvements
+
+- Evaluate an independent provider-supplied payment identifier or timestamp as extra evidence for the 12 tied-reference groups that currently go to review (noted in the [write-up](docs/write-up.md)).
+- Support banking calendars and grace periods beyond the current contract (INR, Asia/Kolkata dates, zero grace, no banking calendar).
+- Test against real-world settlement file formats; current results cover synthetic inputs and the documented source contract.
+- Add dashboard screenshots and a short demo recording to this README.
+
+## License
+
+No license has been chosen for this project yet, so all rights are reserved by the author. Open an issue if you'd like to use it.
+
+## Contact / Author
+
+**Simran Kalkeri** — GitHub [@simran-kalkeri](https://github.com/simran-kalkeri) · [LinkedIn](https://www.linkedin.com/in/simran-kalkeri/)
