@@ -1,0 +1,98 @@
+{
+  "chosen_threshold": 0.5,
+  "features": [
+    "similarity",
+    "prefix",
+    "amount_equal",
+    "amount_gap",
+    "date_gap",
+    "lead_forward",
+    "lead_reverse"
+  ],
+  "pairs": 497,
+  "positive_pairs": 452,
+  "target_precision": 1.0,
+  "threshold_curve": [
+    {
+      "correct": 428,
+      "model_links": 428,
+      "precision": 1.0,
+      "review_queue": 93,
+      "threshold": 0.5
+    },
+    {
+      "correct": 428,
+      "model_links": 428,
+      "precision": 1.0,
+      "review_queue": 93,
+      "threshold": 0.6
+    },
+    {
+      "correct": 428,
+      "model_links": 428,
+      "precision": 1.0,
+      "review_queue": 93,
+      "threshold": 0.7
+    },
+    {
+      "correct": 427,
+      "model_links": 427,
+      "precision": 1.0,
+      "review_queue": 94,
+      "threshold": 0.8
+    },
+    {
+      "correct": 424,
+      "model_links": 424,
+      "precision": 1.0,
+      "review_queue": 99,
+      "threshold": 0.85
+    },
+    {
+      "correct": 416,
+      "model_links": 416,
+      "precision": 1.0,
+      "review_queue": 108,
+      "threshold": 0.9
+    },
+    {
+      "correct": 410,
+      "model_links": 410,
+      "precision": 1.0,
+      "review_queue": 116,
+      "threshold": 0.95
+    },
+    {
+      "correct": 410,
+      "model_links": 410,
+      "precision": 1.0,
+      "review_queue": 116,
+      "threshold": 0.97
+    },
+    {
+      "correct": 410,
+      "model_links": 410,
+      "precision": 1.0,
+      "review_queue": 116,
+      "threshold": 0.98
+    },
+    {
+      "correct": 410,
+      "model_links": 410,
+      "precision": 1.0,
+      "review_queue": 116,
+      "threshold": 0.99
+    },
+    {
+      "correct": 207,
+      "model_links": 207,
+      "precision": 1.0,
+      "review_queue": 319,
+      "threshold": 0.995
+    }
+  ],
+  "trained_on": {
+    "standard": 4242,
+    "stress": 31337
+  }
+}

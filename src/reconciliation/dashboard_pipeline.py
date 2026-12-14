@@ -2,7 +2,6 @@
 
 import json
 from copy import deepcopy
-from dataclasses import asdict
 from datetime import date
 from pathlib import Path
 from threading import Lock, Thread
@@ -25,9 +24,12 @@ class PipelineError(ValueError):
 
 
 MATCH_PHASES = {
+    "utr": "Matching bank UTRs",
     "exact": "Matching exact references and amounts",
+    "split": "Checking split payments",
     "diagnostic": "Checking amount mismatches",
     "fuzzy": "Scoring similar references",
+    "batch": "Checking batch payouts",
 }
 
 
@@ -117,7 +119,7 @@ class DashboardPipeline:
         if not days:
             raise PipelineError("The dataset manifest has no business dates.")
         with self.lock:
-            self.job["matching_rules"] = asdict(rules)
+            self.job["matching_rules"] = rules.data()
         self.step("read", "Verified both CSVs against the manifest.")
 
         file_ids = []
@@ -151,7 +153,7 @@ class DashboardPipeline:
 
             def match_progress(phase):
                 if phase == "publish":
-                    self.step("match", f"{date_detail} · Exact and fuzzy passes complete.", phase="done")
+                    self.step("match", f"{date_detail} · All matching passes complete.", phase="done")
                     self.step("publish", f"{date_detail} · Saving the report and exception queue…")
                 else:
                     self.step("match", f"{date_detail} · {MATCH_PHASES[phase]}…", phase=phase)
@@ -163,7 +165,8 @@ class DashboardPipeline:
             with self.lock:
                 self.job["reports"].append({key: report[key] for key in (
                     "result_id", "business_date", "ledger_matched", "ledger_unmatched", "settlement_unmatched",
-                    "exact_matches", "diagnostic_matches", "fuzzy_matches",
+                    "utr_matches", "exact_matches", "split_matches", "diagnostic_matches", "fuzzy_matches",
+                    "batch_matches",
                 )})
         self.step("publish", f"{len(days)} daily reports and their exceptions are ready.")
         return results, rules

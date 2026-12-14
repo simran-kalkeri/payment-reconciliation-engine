@@ -20,11 +20,11 @@ def load_row(conn, row):
     signature = fingerprint(data)
     canonical = query(conn, """
         INSERT INTO canonical(kind,source,external_id,merchant,account,reference,currency,gross,net,fee,
-                              business_date,deadline_at,available_at,fingerprint)
+                              business_date,deadline_at,available_at,utr,entry_type,fingerprint)
         VALUES (:kind,:source,:external_id,:merchant,:account,:reference,:currency,:gross,:net,:fee,
-                :business_date,:deadline_at,:available_at,:fingerprint)
+                :business_date,:deadline_at,:available_at,:utr,:entry_type,:fingerprint)
         ON CONFLICT (kind,source,external_id) DO NOTHING RETURNING id
-    """, **data, fingerprint=signature).scalar_one_or_none()
+    """, **{"utr": None, "entry_type": "payment", **data}, fingerprint=signature).scalar_one_or_none()
     if canonical is not None:
         return canonical
     canonical, prior = query(conn, """

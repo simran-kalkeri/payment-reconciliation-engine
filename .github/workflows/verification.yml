@@ -9,13 +9,18 @@ permissions:
 
 jobs:
   postgres:
+    name: PostgreSQL tests (Python ${{ matrix.python }})
     runs-on: ubuntu-24.04
-    timeout-minutes: 20
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        python: ['3.12', '3.13', '3.14.4']
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
         with:
-          python-version: '3.14.4'
+          python-version: ${{ matrix.python }}
           cache: pip
           cache-dependency-path: requirements.lock
       - name: Install locked dependencies
@@ -43,6 +48,8 @@ jobs:
           reconcile migrate
           python -m pytest -q
       - name: Run held-out demo in the isolated matcher container
+        # The matcher image pins Python 3.14.4, so the end-to-end demo runs once, on that version.
+        if: matrix.python == '3.14.4'
         run: |
           printf "CREATE ROLE recon_matcher LOGIN PASSWORD '%s';\n" "$MATCHER_PASSWORD" |
             docker compose exec -T db psql -v ON_ERROR_STOP=1 -U reconciliation -d reconciliation

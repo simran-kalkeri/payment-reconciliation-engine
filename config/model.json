@@ -1,0 +1,19 @@
+{
+  "date_window": 4,
+  "grace_hours": 0,
+  "minimum_margin": 6,
+  "minimum_score": 80,
+  "model": {
+    "intercept": -1.0816,
+    "threshold": 0.5,
+    "weights": {
+      "amount_equal": -0.4527,
+      "amount_gap": 0.0203,
+      "date_gap": -0.0098,
+      "lead_forward": 0.8777,
+      "lead_reverse": 5.1275,
+      "prefix": 1.8426,
+      "similarity": 0.8457
+    }
+  }
+}

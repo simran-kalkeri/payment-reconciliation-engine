@@ -10,6 +10,17 @@ from .reporting import json_file
 
 CATEGORIES = ("missing_settlement", "duplicate_settlement", "amount_mismatch", "late_settlement",
               "reference_mismatch")
+METHODS = ("utr", "exact", "split", "diagnostic", "fuzzy", "batch")
+
+
+def linked(row):
+    """The settlements a truth row or a predicted link covers, as a sorted tuple."""
+    return tuple(sorted(row.get("settlements") or [row["settlement"]]))
+
+
+def shown(value):
+    """One settlement as its key; a group as a list."""
+    return None if value is None else value[0] if len(value) == 1 else list(value)
 
 
 def metrics(expected, predicted):
@@ -44,7 +55,8 @@ def score_results(truth_path, results):
         raise ValueError("Result input hashes do not agree with the evaluation manifest")
     cutoffs = {day: timestamp(report["cutoff"]) for day, report in reports.items()}
     available_truth = {}
-    expected = {name: set() for name in CATEGORIES}
+    categories = tuple(truth.get("categories", CATEGORIES))
+    expected = {name: set() for name in categories}
     for row in truth["rows"]:
         if row["business_date"] not in cutoffs:
             continue
@@ -54,9 +66,12 @@ def score_results(truth_path, results):
             if cutoff >= timestamp(row["deadline"]) + timedelta(hours=reports[row["business_date"]]["grace_hours"]):
                 expected["missing_settlement"].add(left)
             continue
-        available_truth[left] = row["settlement"]
-        for category in set(row["labels"]) & {"amount_mismatch", "reference_mismatch"}:
+        available_truth[left] = linked(row)
+        for category in set(row["labels"]) & {"amount_mismatch", "reference_mismatch", "split_settlement"}:
             expected[category].add(left)
+        reversal = row.get("reversal")
+        if reversal and timestamp(reversal["available_at"]) <= cutoff:
+            expected["reversed_payment"].add(left)
         if timestamp(row["settlement_day_start"]) >= (
                 timestamp(row["deadline"]) + timedelta(hours=reports[row["business_date"]]["grace_hours"])):
             expected["late_settlement"].add(left)
@@ -66,36 +81,41 @@ def score_results(truth_path, results):
 
     predictions = [row for result in results for row in result["matches"]]
     exceptions = [row for result in results for row in result["exceptions"]]
-    predicted = {name: set() for name in CATEGORIES}
+    predicted = {name: set() for name in categories}
     abstentions = {}
     for row in exceptions:
         category, subject = row["category"], row["subject"]
         if category == "duplicate_settlement":
             ev = row["evidence"]
             predicted[category].add((subject, ev["original"], tuple(sorted(ev["extras"]))))
-        elif category in CATEGORIES:
+        elif category in categories:
             predicted[category].add(subject)
         elif category == "ambiguous_match":
             abstentions[subject] = row["evidence"]
     wrong, misses = [], []
-    matched = {row["ledger"]: row["settlement"] for row in predictions}
+    matched = {row["ledger"]: linked(row) for row in predictions}
     for row in predictions:
         correct = available_truth.get(row["ledger"])
-        if row["settlement"] != correct:
-            wrong.append(dict(**row, true_settlement=correct,
+        if linked(row) != correct:
+            wrong.append(dict(**row, true_settlement=shown(correct),
                               likely_reason=("No eligible true settlement at this cutoff" if correct is None else
                                              "A competing reference was chosen instead of the true settlement")))
     for ledger, settlement in available_truth.items():
         if matched.get(ledger) != settlement:
             reason = abstentions.get(ledger, {}).get("reason", "different_link" if ledger in matched else
                                                     "no_eligible_or_retained_candidate")
-            misses.append(dict(ledger=ledger, true_settlement=settlement, reason=reason))
+            misses.append(dict(ledger=ledger, true_settlement=shown(settlement), reason=reason))
     false_by_pass = Counter(row["method"] for row in wrong)
-    breakdown = {name: metrics(expected[name], predicted[name]) for name in CATEGORIES}
+    breakdown = {name: metrics(expected[name], predicted[name]) for name in categories}
+    links = metrics({(ledger, value) for ledger, value in available_truth.items()},
+                    {(ledger, value) for ledger, value in matched.items()})
     summary = dict(seed=truth["seed"], business_dates=sorted(reports), cutoffs={day: val.isoformat()
                    for day, val in cutoffs.items()}, config_hash=next(iter(reports.values()))["config_hash"],
                    excluded_invalid_rows=len(truth["invalid_rows"]), error_metrics=breakdown,
-                   false_matches={name: false_by_pass[name] for name in ("exact", "diagnostic", "fuzzy")},
+                   false_matches={name: false_by_pass[name] for name in METHODS
+                                  if name in ("exact", "diagnostic", "fuzzy") or false_by_pass[name]},
+                   links_by_pass=dict(sorted(Counter(row["method"] for row in predictions).items())),
+                   link_precision=links["precision"], link_recall=links["recall"],
                    true_links=len(available_truth), predicted_links=len(predictions), missed_true_links=len(misses),
                    abstentions=len(abstentions), deliberate_ambiguities_retained=len(
                        set(truth["deliberate_ambiguity"]) & abstentions.keys()),

@@ -1,4 +1,3 @@
-from dataclasses import asdict
 from datetime import UTC
 
 from sqlalchemy import text
@@ -12,7 +11,7 @@ from .reporting import build_report
 
 def file_contract(conn, ids):
     return [dict(row) for row in query(conn, """
-        SELECT id,source,kind,schema_version,date_format,sha256,status,row_count,error FROM input_files
+        SELECT id,source,kind,schema_version,date_format,file_format,sha256,status,row_count,error FROM input_files
         WHERE id=ANY(CAST(:ids AS bigint[])) ORDER BY kind,source,sha256,date_format
     """, ids=ids).mappings()]
 
@@ -20,7 +19,7 @@ def file_contract(conn, ids):
 def inputs(conn, ids, cutoff):
     rows = query(conn, """
         SELECT id,kind,source,external_id,merchant,account,reference,currency,gross,business_date,
-               deadline_at,available_at,net,fee
+               deadline_at,available_at,net,fee,utr,entry_type
         FROM canonical c WHERE ((c.kind='ledger' AND c.business_date<=:local_day) OR c.available_at<=:cutoff)
         AND EXISTS (
           SELECT 1 FROM canonical_membership m WHERE m.canonical_id=c.id AND m.file_id=ANY(CAST(:ids AS bigint[]))
@@ -39,7 +38,7 @@ def reconcile(db, scope, day, cutoff, rules, file_ids, sources_complete, *, befo
         raise ValueError("Cutoff requires a UTC offset")
     cutoff = cutoff.astimezone(UTC)
     ids = sorted(set(file_ids))
-    rule_data = {"version": MATCHER_VERSION, "rules": asdict(rules)}
+    rule_data = {"version": MATCHER_VERSION, "rules": rules.data()}
     config_hash = digest(rule_data)
     with operation(db, "reconcile", scope=scope, business_date=day.isoformat()) as run:
         with db.begin() as conn:
@@ -50,6 +49,7 @@ def reconcile(db, scope, day, cutoff, rules, file_ids, sources_complete, *, befo
                 WHERE file_id=ANY(CAST(:ids AS bigint[])) ORDER BY file_id,row_number
             """, ids=ids).mappings()]
             names = {row["id"]: {key: row[key] for key in ("kind", "source", "sha256", "schema_version", "date_format")}
+                     | ({"file_format": row["file_format"]} if row["file_format"] != "csv" else {})
                      for row in files}
             header = dict(scope=scope, business_date=day.isoformat(), cutoff=cutoff.isoformat(),
                           inputs=list(names.values()), matcher_version=MATCHER_VERSION, config_hash=config_hash,
@@ -78,7 +78,8 @@ def reconcile(db, scope, day, cutoff, rules, file_ids, sources_complete, *, befo
                             pending_rows=sum(row["status"] == "pending" for row in quality)), None
             context_hash = digest(header)
             ledger, settlement = inputs(conn, ids, cutoff)
-            focal, scoped, links, issues, pending = classify(day, cutoff, ledger, settlement, rules, progress=progress)
+            focal, scoped, links, issues, pending, reversals = classify(day, cutoff, ledger, settlement, rules,
+                                                                        progress=progress)
             if progress:
                 progress("publish")
             for row in quality:
@@ -91,7 +92,7 @@ def reconcile(db, scope, day, cutoff, rules, file_ids, sources_complete, *, befo
                                              "rejection_code": row["rejection_code"]}))
             issues.sort(key=lambda item: (item["category"], item["subject"]))
             report = dict(**header, status="complete", context_hash=context_hash,
-                          **build_report(focal, scoped, links, issues, pending, files, quality))
+                          **build_report(focal, scoped, links, issues, pending, files, quality, reversals))
             evidence = dict(matches=[dict(method=method, **proof) for _, method, proof in links.values()],
                             exceptions=issues,
                             pending_ledger=sorted(row.key for row in pending))
@@ -121,7 +122,8 @@ def reconcile(db, scope, day, cutoff, rules, file_ids, sources_complete, *, befo
                         INSERT INTO matches(result_id,ledger_id,settlement_id,method,evidence)
                         VALUES (:result,:left,:right,:method,CAST(:evidence AS jsonb))
                     """), [dict(result=result_id, left=left.id, right=right.id, method=method,
-                                evidence=json_text(proof)) for left, (right, method, proof) in links.items()])
+                                evidence=json_text(proof))
+                           for left, (rights, method, proof) in links.items() for right in rights])
                 prior = query(conn, """
                     SELECT r.cutoff FROM current_results c JOIN results r ON r.id=c.result_id
                     WHERE c.scope=:scope AND c.business_date=:day

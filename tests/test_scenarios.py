@@ -296,7 +296,7 @@ def test_overlapping_exceptions_stay_separate(database, inputs):
         settlement(net="95", settlement_date="2025-05-14", available_at="2025-05-14T13:00:00+05:30")])]
     work(database)
     report, _ = run(database, ids)
-    assert report["exposure"] == dict(outstanding_expected=0, unexplained_amount_discrepancy=465,
+    assert report["exposure"] == dict(outstanding_expected=0, unexplained_amount_discrepancy=465, reversed_value=0,
                                       duplicate_exposure=0, late_settled_value=10000, unresolved_review_exposure=0)
     assert report["diagnostic_matches"] == 1 and report["settlement_count"] == 1
 
@@ -321,3 +321,45 @@ def test_concurrent_publication_creates_one_snapshot(database, inputs):
         a, b = first.result(15)[0], second.result(15)[0]
     assert a["run_id"] != b["run_id"] and a["result_id"] == b["result_id"]
     assert counts(database)["results"] == counts(database)["matches"] == 1
+
+
+def test_statement_split_and_reversal_reach_the_database(database, tmp_path):
+    storage = LocalStore(tmp_path / "raw")
+    path = tmp_path / "ledger.csv"
+    with path.open("w", encoding="utf-8", newline="") as stream:
+        writer = csv.DictWriter(stream, fieldnames=[*FIELDS["ledger"], "utr"], lineterminator="\n")
+        writer.writeheader()
+        writer.writerows([
+            ledger("PAID", "K7MZQ2RWX4", gross="149.00", merchant="merchant-07", account="account-1",
+                   collection_date="2025-05-12", deadline_date="2025-05-13", utr="512345678901"),
+            ledger("SPLIT", "SPLITREF00000001", gross="300.00", merchant="merchant-07", account="account-1",
+                   utr=""),
+        ])
+    statement = tmp_path / "statement.mt940"
+    statement.write_text(
+        ":20:STMT1\n:25:5020001\n:60F:C250512INR0,00\n"
+        ":61:2505130513C149,00NTRFUPI/K7MZQ2RWX4//HDFC1\n:86:UTR 512345678901\n"
+        ":61:2505130513C100,00NTRFSPLITREF00000001//HDFC2\n"
+        ":61:2505130513C200,00NTRFSPLITREF00000001//HDFC3\n"
+        ":61:2505140514D149,00NTRFK7MZQ2RWX4//HDFC4\n:86:CHARGEBACK UTR 512345678901\n:62F:C250514INR300,00\n-\n",
+        encoding="utf-8")
+    declared = dict(merchant="merchant-07", account="account-1", published_at="18:30")
+    ids = [ingest(database, storage, path, "ledger", "ledger-office"),
+           ingest(database, storage, statement, "settlement", "hdfc-statement", file_format="mt940",
+                  declaration=declared)]
+    assert ingest(database, storage, statement, "settlement", "hdfc-statement", file_format="mt940",
+                  declaration=declared) == ids[1]
+    with pytest.raises(ValueError, match="merchant"):
+        ingest(database, storage, statement, "settlement", "hdfc-statement", file_format="mt940", declaration={})
+    assert work(database) == {"accepted": 6}
+    report, evidence = run(database, ids)
+    assert report["status"] == "complete" and report["conservation"]["one_link_group_per_settlement"]
+    assert report["utr_matches"] == 1 and report["split_matches"] == 1 and report["reversals_matched"] == 1
+    categories = {(issue["category"], issue["subject"]) for issue in evidence["exceptions"]}
+    assert {("reversed_payment", "ledger-office:PAID"), ("split_settlement", "ledger-office:SPLIT")} <= categories
+    with database.connect() as conn:
+        stored = query(conn, "SELECT method,count(*) FROM matches WHERE result_id=:id GROUP BY method",
+                       id=report["result_id"]).all()
+        formats = query(conn, "SELECT file_format,declaration FROM input_files WHERE id=:id", id=ids[1]).one()
+    assert dict(stored) == {"utr": 1, "split": 2}
+    assert formats.file_format == "mt940" and formats.declaration["merchant"] == "merchant-07"

@@ -52,18 +52,22 @@ const stepChecks = {
     ["Explain missed links", "Use the stored candidate scores and matching rules to show why a link was missed, such as a tie or a score below the threshold. The matcher works without the answer key."],
   ],
 };
-const matchingPasses = { exact: "Exact references", diagnostic: "Amount mismatches", fuzzy: "Fuzzy references" };
+const matchingPasses = {
+  utr: "Bank UTRs", exact: "Exact references", split: "Split payments", diagnostic: "Amount mismatches",
+  fuzzy: "Fuzzy references", batch: "Batch payouts",
+};
 const workflow = { nodes: new Map(), job: null, selected: "read", follow: true };
 const categories = {
   missing_settlement: "Missing settlement", duplicate_settlement: "Duplicate settlement",
   amount_mismatch: "Amount mismatch", late_settlement: "Late settlement",
   reference_mismatch: "Reference mismatch", ambiguous_match: "Ambiguous match",
   unexpected_settlement: "Unexpected settlement", data_quality: "Data quality",
+  split_settlement: "Split settlement", reversed_payment: "Reversed payment",
 };
 const exposure = {
   outstanding_expected: "Outstanding collections", unexplained_amount_discrepancy: "Amount discrepancies",
   duplicate_exposure: "Duplicate exposure", late_settled_value: "Late-settled value",
-  unresolved_review_exposure: "Awaiting match review",
+  unresolved_review_exposure: "Awaiting match review", reversed_value: "Reversed after settlement",
 };
 const actionLabels = {
   detected: "Detected", cleared: "Cleared", reactivated: "Reactivated",
@@ -76,6 +80,13 @@ const reasonLabels = {
   unique_exact_or_observed_original: "The exact match was unique or had the earliest observed arrival.",
   unique_exact_reference_with_unequal_amount: "The exact reference was unique and the amounts differed.",
   reciprocal_top_score_and_margin: "Both records preferred this link by the required margin.",
+  unique_utr_or_observed_original: "The bank UTR matched one settlement, or the earliest observed arrival.",
+  competing_utr_claims: "More than one record carried the same bank UTR.",
+  unique_parts_sum_to_gross: "Exactly one set of same-reference settlements adds up to the expected amount.",
+  unique_ledger_subset_sums_to_payout: "Exactly one set of open entries adds up to this payout.",
+  ambiguous_batch_payout: "More than one set of open entries adds up to the same payout.",
+  reciprocal_top_probability_above_threshold: "The match probability cleared the threshold and both records preferred this link.",
+  below_probability_threshold_or_not_reciprocal: "The match probability was below the threshold, or another record had an equal or better claim.",
 };
 const integer = new Intl.NumberFormat("en-IN");
 const percent = new Intl.NumberFormat("en-IN", { style: "percent", maximumFractionDigits: 2 });
@@ -236,6 +247,8 @@ async function loadReport() {
   $("metrics").replaceChildren(...[
     ["Exact matches", report.exact_matches], ["Fuzzy matches", report.fuzzy_matches],
     ["Amount diagnostics", report.diagnostic_matches], ["Unmatched ledger", report.ledger_unmatched],
+    ...[["UTR matches", report.utr_matches], ["Split payments", report.split_matches],
+        ["Batch payout entries", report.batch_matches]].filter(([, value]) => value),
   ].map(([label, value]) => {
     const card = el("dl", null, "metric");
     card.append(el("dt", label), el("dd", integer.format(value)));

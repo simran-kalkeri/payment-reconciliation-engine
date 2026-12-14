@@ -37,10 +37,17 @@ def migrate(config: Path = Path("alembic.ini")):
 def generate(inputs: Path, truth_dir: Path, seed: int = 4242, count: int = 12400, per_category: int = 140,
              two_files: bool = typer.Option(False, help="Write one ledger CSV and one settlement CSV."),
              merchant_profiles: bool = typer.Option(False, help="Vary amounts, fees and arrival times by merchant."),
-             from_manifest: Path | None = typer.Option(None, help="Reuse the seed and settings in a saved manifest.")):
+             from_manifest: Path | None = typer.Option(None, help="Reuse the seed and settings in a saved manifest."),
+             profile: str = typer.Option("standard", help="standard, or stress for the harder benchmark.")):
     """Generate synthetic inputs and a separate answer key."""
     from .generator import generate as create_data
     from .generator import regenerate
+    if profile == "stress":
+        from .stress import generate_stress
+        print_json(generate_stress(inputs, truth_dir, seed, count=count if count != 12400 else 9000))
+        return
+    if profile != "standard":
+        raise typer.BadParameter("Use --profile standard or --profile stress")
     if from_manifest is not None:
         print_json(regenerate(inputs, truth_dir, json.loads(from_manifest.read_text(encoding="utf-8"))))
         return
@@ -50,11 +57,19 @@ def generate(inputs: Path, truth_dir: Path, seed: int = 4242, count: int = 12400
 
 @app.command("ingest")
 def ingest_command(path: Path, kind: str, source: str, date_format: str = "iso",
-                   batch_size: int = typer.Option(500, min=1)):
-    """Capture and stage a declared CSV."""
+                   batch_size: int = typer.Option(500, min=1),
+                   file_format: str = typer.Option("csv", "--format", help="csv, mt940 or camt053."),
+                   merchant: str | None = typer.Option(None, help="Merchant a bank statement settles."),
+                   account: str | None = typer.Option(None, help="Merchant account a bank statement settles."),
+                   published_at: str = typer.Option("23:59", help="Local time the statement becomes available.")):
+    """Capture and stage a declared CSV or bank statement."""
     db = engine()
     store = LocalStore(os.getenv("RECON_RAW_DIR", "artifacts/work/raw"))
-    print_json({"file_id": ingest(db, store, path, kind, source, date_format, batch_size)})
+    declaration = None
+    if file_format != "csv":
+        declaration = dict(merchant=merchant or "", account=account or "", published_at=published_at)
+    print_json({"file_id": ingest(db, store, path, kind, source, date_format, batch_size, file_format=file_format,
+                                  declaration=declaration)})
 
 
 @app.command("worker")
@@ -100,10 +115,34 @@ def verify_command(scope: str, day: str, cutoff: str, file: list[int] = typer.Op
 
 @app.command()
 def demo(out: Path = Path("artifacts/work"), frozen: Path = Path("config/frozen.json"),
-         retune: bool = False, isolated: bool = False):
+         retune: bool = False, isolated: bool = False, model: Path = Path("config/model.json")):
     """Run generation, ingest, review, reconciliation, evaluation and replay."""
     from .demo import run_demo
-    print_json(run_demo(out, frozen, retune=retune, isolated=isolated))
+    print_json(run_demo(out, frozen, retune=retune, isolated=isolated, model=model))
+
+
+@app.command()
+def train(out: Path = Path("config/model.json"), card: Path = Path("config/model-card.json"),
+          base: Path = Path("config/frozen.json"), work_dir: Path = Path("artifacts/work/training")):
+    """Train and calibrate the match-probability model on the development seeds only."""
+    from .benchmark import train_model
+    print_json(train_model(out, card, base, work_dir))
+
+
+@app.command()
+def benchmark(rules: list[Path] = typer.Option([Path("config/frozen.json"), Path("config/model.json")]),
+              out: Path = Path("artifacts/work/benchmark.json"), work_dir: Path = Path("artifacts/work/benchmark")):
+    """Compare matcher configurations on the standard and stress evaluation seeds, in memory."""
+    from .benchmark import compare
+    print_json(compare(rules, out, work_dir))
+
+
+@app.command()
+def scale(rows: int = typer.Option(1_000_000, min=1000), rules: Path = Path("config/model.json"),
+          memory: bool = typer.Option(True, help="Also measure peak traced memory in a second run.")):
+    """Measure matcher throughput and memory on synthetic rows, without the database."""
+    from .scale import measure
+    print_json(measure(rows, Rules.read(rules), memory=memory))
 
 
 @app.command()

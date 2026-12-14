@@ -1,0 +1,56 @@
+name: Matcher scale benchmark
+
+on:
+  workflow_dispatch:
+    inputs:
+      rows:
+        description: Ledger rows to generate
+        default: '1000000'
+  push:
+    branches: [main]
+    paths:
+      - src/reconciliation/matching.py
+      - src/reconciliation/scale.py
+      - config/model.json
+      - .github/workflows/scale.yml
+
+permissions:
+  contents: read
+
+jobs:
+  scale:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.14.4'
+          cache: pip
+          cache-dependency-path: requirements.lock
+      - name: Install locked dependencies
+        run: |
+          python -m pip install -r requirements.lock
+          python -m pip install --no-deps -e .
+      - name: Match synthetic rows in memory
+        env:
+          ROWS: ${{ inputs.rows || '1000000' }}
+        run: |
+          case "$ROWS" in (*[!0-9]*|'') echo "rows must be a number"; exit 1;; esac
+          nproc; free -m
+          reconcile scale --rows "$ROWS" --rules config/model.json > scale.json
+          cat scale.json
+          python - <<'PY'
+          import json, os
+          r = json.load(open("scale.json"))
+          line = (f"{r['ledger_rows']:,} ledger + {r['settlement_rows']:,} settlement rows matched in "
+                  f"{r['match_seconds']} s ({r['rows_per_second']:,} rows/s), peak traced memory "
+                  f"{r['match_peak_mib']} MiB, {r['links']:,} links, {r['held_for_review']} held for review")
+          print(f"::notice title=Scale benchmark::{line}")
+          with open(os.environ["GITHUB_STEP_SUMMARY"], "a") as summary:
+              summary.write(f"### Scale benchmark\n\n{line}\n\n```json\n{json.dumps(r, indent=2)}\n```\n")
+          PY
+      - uses: actions/upload-artifact@v4
+        with:
+          name: scale-benchmark
+          path: scale.json

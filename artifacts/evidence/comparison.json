@@ -1,0 +1,259 @@
+{
+  "standard": {
+    "model": {
+      "error_metrics": {
+        "amount_mismatch": {
+          "fn": 0,
+          "fp": 0,
+          "precision": 1.0,
+          "recall": 1.0,
+          "tp": 153
+        },
+        "duplicate_settlement": {
+          "fn": 0,
+          "fp": 0,
+          "precision": 1.0,
+          "recall": 1.0,
+          "tp": 140
+        },
+        "late_settlement": {
+          "fn": 0,
+          "fp": 0,
+          "precision": 1.0,
+          "recall": 1.0,
+          "tp": 164
+        },
+        "missing_settlement": {
+          "fn": 12,
+          "fp": 0,
+          "precision": 1.0,
+          "recall": 0.9210526315789473,
+          "tp": 140
+        },
+        "reference_mismatch": {
+          "fn": 12,
+          "fp": 0,
+          "precision": 1.0,
+          "recall": 0.9263803680981595,
+          "tp": 151
+        }
+      },
+      "false_links": 0,
+      "held_for_review": 24,
+      "link_precision": 1.0,
+      "link_recall": 0.9990212071778141,
+      "links_by_pass": {
+        "diagnostic": 153,
+        "exact": 11944,
+        "fuzzy": 151
+      },
+      "missed_link_reasons": {
+        "below_probability_threshold_or_not_reciprocal": 12
+      },
+      "missed_links": 12,
+      "predicted_links": 12248,
+      "true_links": 12260
+    },
+    "rules": {
+      "error_metrics": {
+        "amount_mismatch": {
+          "fn": 0,
+          "fp": 0,
+          "precision": 1.0,
+          "recall": 1.0,
+          "tp": 153
+        },
+        "duplicate_settlement": {
+          "fn": 0,
+          "fp": 0,
+          "precision": 1.0,
+          "recall": 1.0,
+          "tp": 140
+        },
+        "late_settlement": {
+          "fn": 0,
+          "fp": 0,
+          "precision": 1.0,
+          "recall": 1.0,
+          "tp": 164
+        },
+        "missing_settlement": {
+          "fn": 12,
+          "fp": 0,
+          "precision": 1.0,
+          "recall": 0.9210526315789473,
+          "tp": 140
+        },
+        "reference_mismatch": {
+          "fn": 12,
+          "fp": 0,
+          "precision": 1.0,
+          "recall": 0.9263803680981595,
+          "tp": 151
+        }
+      },
+      "false_links": 0,
+      "held_for_review": 24,
+      "link_precision": 1.0,
+      "link_recall": 0.9990212071778141,
+      "links_by_pass": {
+        "diagnostic": 153,
+        "exact": 11944,
+        "fuzzy": 151
+      },
+      "missed_link_reasons": {
+        "below_score_or_reciprocal_margin": 12
+      },
+      "missed_links": 12,
+      "predicted_links": 12248,
+      "true_links": 12260
+    }
+  },
+  "stress": {
+    "model": {
+      "error_metrics": {
+        "amount_mismatch": {
+          "fn": 0,
+          "fp": 0,
+          "precision": 1.0,
+          "recall": 1.0,
+          "tp": 240
+        },
+        "duplicate_settlement": {
+          "fn": 0,
+          "fp": 0,
+          "precision": 1.0,
+          "recall": 1.0,
+          "tp": 160
+        },
+        "late_settlement": {
+          "fn": 0,
+          "fp": 0,
+          "precision": 1.0,
+          "recall": 1.0,
+          "tp": 209
+        },
+        "missing_settlement": {
+          "fn": 19,
+          "fp": 0,
+          "precision": 1.0,
+          "recall": 0.8827160493827161,
+          "tp": 143
+        },
+        "reference_mismatch": {
+          "fn": 12,
+          "fp": 0,
+          "precision": 1.0,
+          "recall": 0.972972972972973,
+          "tp": 432
+        },
+        "reversed_payment": {
+          "fn": 0,
+          "fp": 0,
+          "precision": 1.0,
+          "recall": 1.0,
+          "tp": 60
+        },
+        "split_settlement": {
+          "fn": 0,
+          "fp": 0,
+          "precision": 1.0,
+          "recall": 1.0,
+          "tp": 100
+        }
+      },
+      "false_links": 0,
+      "held_for_review": 62,
+      "link_precision": 1.0,
+      "link_recall": 0.9952549106157581,
+      "links_by_pass": {
+        "batch": 151,
+        "diagnostic": 141,
+        "exact": 4177,
+        "fuzzy": 282,
+        "split": 100,
+        "utr": 4168
+      },
+      "missed_link_reasons": {
+        "ambiguous_batch_payout": 31,
+        "below_probability_threshold_or_not_reciprocal": 12
+      },
+      "missed_links": 43,
+      "predicted_links": 9019,
+      "true_links": 9062
+    },
+    "rules": {
+      "error_metrics": {
+        "amount_mismatch": {
+          "fn": 60,
+          "fp": 0,
+          "precision": 1.0,
+          "recall": 0.75,
+          "tp": 180
+        },
+        "duplicate_settlement": {
+          "fn": 0,
+          "fp": 0,
+          "precision": 1.0,
+          "recall": 1.0,
+          "tp": 160
+        },
+        "late_settlement": {
+          "fn": 0,
+          "fp": 0,
+          "precision": 1.0,
+          "recall": 1.0,
+          "tp": 209
+        },
+        "missing_settlement": {
+          "fn": 19,
+          "fp": 60,
+          "precision": 0.7044334975369458,
+          "recall": 0.8827160493827161,
+          "tp": 143
+        },
+        "reference_mismatch": {
+          "fn": 172,
+          "fp": 0,
+          "precision": 1.0,
+          "recall": 0.6126126126126126,
+          "tp": 272
+        },
+        "reversed_payment": {
+          "fn": 0,
+          "fp": 0,
+          "precision": 1.0,
+          "recall": 1.0,
+          "tp": 60
+        },
+        "split_settlement": {
+          "fn": 0,
+          "fp": 0,
+          "precision": 1.0,
+          "recall": 1.0,
+          "tp": 100
+        }
+      },
+      "false_links": 0,
+      "held_for_review": 162,
+      "link_precision": 1.0,
+      "link_recall": 0.9775987640697418,
+      "links_by_pass": {
+        "batch": 151,
+        "diagnostic": 141,
+        "exact": 4177,
+        "fuzzy": 122,
+        "split": 100,
+        "utr": 4168
+      },
+      "missed_link_reasons": {
+        "ambiguous_batch_payout": 31,
+        "below_score_or_reciprocal_margin": 112,
+        "no_eligible_or_retained_candidate": 60
+      },
+      "missed_links": 203,
+      "predicted_links": 8859,
+      "true_links": 9062
+    }
+  }
+}

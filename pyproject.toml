@@ -5,7 +5,7 @@ build-backend = "setuptools.build_meta"
 [project]
 name = "payment-reconciliation-engine"
 version = "0.1.0"
-requires-python = ">=3.14,<3.15"
+requires-python = ">=3.12"
 dynamic = ["dependencies"]
 
 [project.scripts]

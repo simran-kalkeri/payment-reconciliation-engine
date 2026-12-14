@@ -1,0 +1,44 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<Document xmlns="urn:iso:std:iso:20022:tech:xsd:camt.053.001.08">
+  <BkToCstmrStmt>
+    <GrpHdr><MsgId>CAMT250513</MsgId><CreDtTm>2025-05-13T18:30:00+05:30</CreDtTm></GrpHdr>
+    <Stmt>
+      <Id>STMT250513</Id>
+      <Acct><Id><Othr><Id>50200012345678</Id></Othr></Id></Acct>
+      <Ntry>
+        <NtryRef>1</NtryRef>
+        <Amt Ccy="INR">148.75</Amt>
+        <CdtDbtInd>CRDT</CdtDbtInd>
+        <Sts><Cd>BOOK</Cd></Sts>
+        <BookgDt><Dt>2025-05-13</Dt></BookgDt>
+        <AcctSvcrRef>HDFC0000419</AcctSvcrRef>
+        <NtryDtls><TxDtls>
+          <Refs><EndToEndId>K7MZQ2RWX4</EndToEndId><ClrSysRef>512345678901</ClrSysRef></Refs>
+          <Chrgs><TtlChrgsAndTaxAmt Ccy="INR">0.25</TtlChrgsAndTaxAmt></Chrgs>
+          <RmtInf><Ustrd>UPI/K7MZQ2RWX4 merchant-07</Ustrd></RmtInf>
+        </TxDtls></NtryDtls>
+      </Ntry>
+      <Ntry>
+        <NtryRef>2</NtryRef>
+        <Amt Ccy="INR">99.00</Amt>
+        <CdtDbtInd>CRDT</CdtDbtInd>
+        <Sts><Cd>BOOK</Cd></Sts>
+        <BookgDt><Dt>2025-05-13</Dt></BookgDt>
+        <AcctSvcrRef>HDFC0000420</AcctSvcrRef>
+        <NtryDtls><TxDtls>
+          <Refs><EndToEndId>NOTPROVIDED</EndToEndId></Refs>
+          <RmtInf><Ustrd>P3XH8TBV2N UTR 512345678902</Ustrd></RmtInf>
+        </TxDtls></NtryDtls>
+      </Ntry>
+      <Ntry>
+        <NtryRef>3</NtryRef>
+        <Amt Ccy="INR">149.00</Amt>
+        <CdtDbtInd>DBIT</CdtDbtInd>
+        <Sts><Cd>BOOK</Cd></Sts>
+        <BookgDt><Dt>2025-05-14</Dt></BookgDt>
+        <AcctSvcrRef>HDFC0000501</AcctSvcrRef>
+        <NtryDtls><TxDtls><Refs><EndToEndId>K7MZQ2RWX4</EndToEndId><ClrSysRef>512345678901</ClrSysRef></Refs></TxDtls></NtryDtls>
+      </Ntry>
+    </Stmt>
+  </BkToCstmrStmt>
+</Document>

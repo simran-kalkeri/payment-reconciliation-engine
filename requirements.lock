@@ -1,4 +1,4 @@
-# Python 3.14.4. Includes the transitive runtime and test dependencies.
+# Resolved on Python 3.14.4 and tested on 3.12, 3.13 and 3.14. Includes the transitive runtime and test dependencies.
 alembic==1.18.5
 annotated-doc==0.0.5
 click==8.5.0
