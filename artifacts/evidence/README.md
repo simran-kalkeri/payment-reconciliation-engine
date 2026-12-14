@@ -13,6 +13,7 @@ The standard-benchmark artifacts below came from matcher 1.0.0 on Python 3.14.4 
 | Rerun and reviewer evidence | [Counts and hashes](rerun.json) and [review history](review.json) |
 | Backup/restore | [Source verification](restore-source.json) and [restored verification](restore-check.json) |
 | Test and failure recovery evidence | [JUnit results](test-results.xml) |
+| Scale | [One million ledger rows matched in memory](scale.json) by the [scale workflow](../../.github/workflows/scale.yml) on a GitHub Actions runner |
 | Stress benchmark and model comparison (matcher 2.0.0, through PostgreSQL) | [Both configurations on both held-out seeds](comparison.json), [model and threshold](../../config/model.json), [training record and threshold curve](../../config/model-card.json) |
 
 The published inputs and answer keys are synthetic and intended for reproducibility. For an independent assessment of later matcher changes, generate a new held-out seed and keep its answer key private until configuration is frozen.

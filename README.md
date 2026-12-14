@@ -40,7 +40,7 @@ Manual reconciliation breaks down when settlement files are messy: references dr
 - **Idempotent replay**: file fingerprints and stable transaction IDs separate redelivery from real duplicate settlements. An identical replay checks the result hash before reusing the report and keeps review history.
 - **Offline evaluation**: precision and recall by error type, link precision and recall, false matches by pass, and explanations of misses drawn from recorded candidate evidence.
 - **Two independent benchmarks**: the standard benchmark, plus a harder stress benchmark that adds batch payouts, split payments, fees the bank deducted without declaring, references the bank rewrote (rail prefixes, truncation to 12 characters, swapped characters, or replaced outright), sequential invoice numbers with near-identical neighbours, combined errors and reversals.
-- **Scale check**: `reconcile scale` matches synthetic rows in memory and reports throughput and peak memory; a [GitHub Actions job](.github/workflows/scale.yml) runs it at one million ledger rows.
+- **Scale check**: `reconcile scale` matches synthetic rows in memory and reports throughput and peak memory. On a GitHub Actions runner, [one million ledger rows](artifacts/evidence/scale.json) and 983,054 settlements matched in 17.5 seconds (about 114,000 rows per second) with 2.2 GB peak traced memory ([scale workflow](.github/workflows/scale.yml)).
 - **Isolated matcher container**: an optional Docker image that contains no generator or evaluator code, runs read-only as an unprivileged user, and connects with a restricted database role.
 - **Local dashboard**: a live workflow canvas for Generate → Ingest → Match → Publish → Evaluate → Replay, where each node explains its rules and checks.
 
@@ -216,7 +216,7 @@ Writes reports, evaluation and replay evidence under `artifacts/work/`. Add `--r
 .\.venv\Scripts\reconcile.exe scale --rows 100000
 ```
 
-`benchmark` takes `--rules PATH` once per configuration. `scale` builds rows in memory and needs about 2.5 KB of memory per ledger row, mostly for recorded evidence; one million rows runs in the [scale workflow](.github/workflows/scale.yml). To reproduce a saved dataset: `reconcile generate artifacts/work/inputs artifacts/work/truth --from-manifest PATH_TO_MANIFEST`.
+`benchmark` takes `--rules PATH` once per configuration. `scale` builds rows in memory and needs about 2.2 KB of memory per ledger row, mostly for recorded evidence; one million rows runs in the [scale workflow](.github/workflows/scale.yml). The scale data packs ten times more payments into each merchant-day than the 100,000-row run, so equal amounts collide more often: 4,921 entries (0.5%) were held for review, against 9 at 100,000 rows. To reproduce a saved dataset: `reconcile generate artifacts/work/inputs artifacts/work/truth --from-manifest PATH_TO_MANIFEST`.
 
 ### Operator commands
 

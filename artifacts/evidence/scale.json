@@ -1,0 +1,14 @@
+{
+  "held_for_review": 4921,
+  "ledger_rows": 1000000,
+  "links": 981155,
+  "match_peak_mib": 2158.8,
+  "match_seconds": 17.45,
+  "machine": "GitHub Actions ubuntu-24.04 runner",
+  "python": "3.14.4",
+  "rows_per_second": 113610,
+  "rules": "config/model.json",
+  "run": "https://github.com/simran-kalkeri/payment-reconciliation-engine/actions/runs/49361366418",
+  "settlement_rows": 983054,
+  "source_commit": "f9662cf"
+}
