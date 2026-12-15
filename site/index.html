@@ -1,0 +1,154 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Payment Reconciliation Engine</title>
+<meta name="description" content="A PostgreSQL engine that matches a merchant's expected payments to UPI and bank settlement files, and sends what it cannot decide to a person.">
+<link rel="icon" href="assets/mark.svg" type="image/svg+xml">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Red+Hat+Display:wght@600;800&family=Red+Hat+Mono:wght@400;500&family=Red+Hat+Text:wght@400;500;600&display=swap">
+<link rel="stylesheet" href="assets/style.css?v=1">
+<script>
+  try { const saved = localStorage.getItem("recon-theme"); if (saved) document.documentElement.dataset.theme = saved; } catch (e) {}
+</script>
+</head>
+<body>
+<header class="top">
+  <a class="brand" href="./"><img src="assets/mark.svg" alt="" width="26" height="26"><span>Payment Reconciliation Engine</span></a>
+  <nav aria-label="Sections">
+    <a href="#board">Matching</a>
+    <a href="#results">Results</a>
+    <a href="#statements">Bank files</a>
+    <a href="#run">Run it</a>
+    <a href="https://github.com/simran-kalkeri/payment-reconciliation-engine">GitHub</a>
+    <button class="theme" type="button" id="theme" aria-label="Switch colour theme"><span aria-hidden="true"></span></button>
+  </nav>
+</header>
+
+<main>
+  <section class="hero">
+    <h1>Match every expected payment to the money that actually arrived.</h1>
+    <p class="lede">A reconciliation engine for UPI and bank settlement files. It links a merchant's ledger to the bank's credits on the strongest evidence first, explains every link, and when two answers fit equally well it asks a person instead of guessing.</p>
+  </section>
+
+  <section class="board-wrap" id="board" aria-labelledby="board-title">
+    <div class="board-head">
+      <div>
+        <h2 id="board-title">One day for one merchant</h2>
+        <p>Twelve expected payments and eleven bank entries, run through the real engine. Step through its passes in the order it runs them.</p>
+      </div>
+      <div class="controls">
+        <button type="button" class="primary" id="next">Run the first pass</button>
+        <button type="button" class="quiet" id="reset" disabled>Start over</button>
+      </div>
+    </div>
+    <ol class="passes" id="passes" aria-label="Matching passes"></ol>
+    <div class="explain" id="explain" aria-live="polite"></div>
+    <div class="board" id="board-grid">
+      <div class="side">
+        <h3>Ledger <span>what the merchant expected</span></h3>
+        <ul id="ledger" class="rows"></ul>
+      </div>
+      <svg class="wires" id="wires" aria-hidden="true"></svg>
+      <div class="side">
+        <h3>Bank file <span>what arrived</span></h3>
+        <ul id="credits" class="rows"></ul>
+      </div>
+    </div>
+  </section>
+
+  <section class="results" id="results" aria-labelledby="results-title">
+    <h2 id="results-title">On a benchmark built to break it</h2>
+    <p class="section-lede">The original benchmark covers missing, duplicate, late and mistyped settlements. The harder one adds what real bank files do: batch payouts, split payments, fees deducted without notice, references cut to 12 characters or replaced, sequential invoice numbers that differ by a digit, combined errors and reversals. Both the score rules and the probability model were frozen on development seeds before this held-out seed was scored.</p>
+
+    <div class="headline">
+      <p class="figure"><span id="recall-model"></span><small>of true links found by the probability model</small></p>
+      <p class="figure muted"><span id="recall-rules"></span><small>by the score/margin rules it replaced</small></p>
+      <p class="figure"><span id="false-links"></span><small>wrong links from either</small></p>
+    </div>
+
+    <figure class="chart" id="counts-figure">
+      <figcaption>
+        <strong>Misses and review load, held-out seed 271828</strong>
+        <span class="legend"><span class="key model">Probability model</span><span class="key rules">Score/margin rules</span></span>
+      </figcaption>
+      <div id="counts-chart"></div>
+    </figure>
+
+    <div class="table-scroll">
+      <table class="metrics" id="category-table">
+        <caption>Exception detection on the harder benchmark</caption>
+        <thead><tr><th scope="col">Category</th><th scope="col">Score/margin rules</th><th scope="col">Probability model</th></tr></thead>
+        <tbody></tbody>
+      </table>
+    </div>
+
+    <p class="note" id="standard-note"></p>
+
+    <div class="split-cols">
+      <figure class="chart" id="curve-figure">
+        <figcaption>
+          <strong>Precision is a setting</strong>
+          <span>Entries held for review at each probability threshold on development data. Every threshold kept 100% precision; the engine uses the lowest.</span>
+        </figcaption>
+        <div id="curve-chart"></div>
+      </figure>
+      <div class="scale">
+        <p class="big" id="scale-rows"></p>
+        <p id="scale-detail"></p>
+      </div>
+    </div>
+
+    <p class="caveat">Both benchmarks are synthetic, and they were written alongside the engine. They show how it handles failure modes we know about; they are not a measure of accuracy on real bank files.</p>
+  </section>
+
+  <section class="statements" id="statements" aria-labelledby="statements-title">
+    <h2 id="statements-title">Reads the bank's own files</h2>
+    <p class="section-lede">Besides CSV, the engine ingests SWIFT MT940 and ISO 20022 camt.053 statements. Credits become settlements, debits become reversals, UTRs come from the narrative, and the original bytes are kept for audit before anything is parsed.</p>
+    <div class="statement-cols">
+      <pre class="mt940" id="mt940" tabindex="0" aria-label="MT940 statement lines"></pre>
+      <div class="table-scroll">
+        <table class="parsed" id="parsed">
+          <caption>What the engine stages</caption>
+          <thead><tr><th scope="col">Reference</th><th scope="col">Amount</th><th scope="col">UTR</th><th scope="col">Entry</th></tr></thead>
+          <tbody></tbody>
+        </table>
+      </div>
+    </div>
+  </section>
+
+  <section class="run" id="run" aria-labelledby="run-title">
+    <h2 id="run-title">Run it yourself</h2>
+    <p class="section-lede">Everything runs locally against PostgreSQL, on Python 3.12 or newer. The dashboard walks through generation, ingestion, matching, daily reports, exception review and evaluation. Set a local database password in <code>.env</code> first; the <a href="https://github.com/simran-kalkeri/payment-reconciliation-engine#readme">README</a> has macOS and Linux commands.</p>
+    <div class="commands">
+      <div class="command"><p>Install and open the dashboard (Windows)</p><pre><code>python -m venv .venv
+.\.venv\Scripts\python.exe -m pip install -r requirements.lock
+.\.venv\Scripts\python.exe -m pip install --no-deps -e .
+copy .env.example .env
+docker compose up -d --wait db
+.\.venv\Scripts\reconcile.exe migrate
+.\.venv\Scripts\reconcile.exe dashboard --local-demo --open-browser</code></pre><button type="button" class="copy">Copy</button></div>
+      <div class="command"><p>Reproduce the benchmarks</p><pre><code>.\.venv\Scripts\reconcile.exe demo --retune
+.\.venv\Scripts\reconcile.exe benchmark
+.\.venv\Scripts\reconcile.exe scale --rows 100000</code></pre><button type="button" class="copy">Copy</button></div>
+    </div>
+    <p class="links">
+      <a href="https://github.com/simran-kalkeri/payment-reconciliation-engine">Source on GitHub</a>
+      <a href="https://github.com/simran-kalkeri/payment-reconciliation-engine/blob/main/docs/write-up.md">Benchmark write-up</a>
+      <a href="https://github.com/simran-kalkeri/payment-reconciliation-engine/blob/main/docs/business-rules.md">Matching rules</a>
+      <a href="https://github.com/simran-kalkeri/payment-reconciliation-engine/tree/main/artifacts/evidence">Evidence files</a>
+    </p>
+  </section>
+</main>
+
+<footer>
+  <p>Built by <a href="https://github.com/simran-kalkeri">Simran Kalkeri</a>. Python, PostgreSQL 17, SQLAlchemy, RapidFuzz.</p>
+</footer>
+
+<div class="tip" id="tip" role="status" hidden></div>
+<script src="assets/data.js?v=1"></script>
+<script src="assets/app.js?v=1"></script>
+</body>
+</html>
