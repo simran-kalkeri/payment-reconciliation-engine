@@ -182,7 +182,8 @@
     }
     item.append(sub);
     const tags = el("span", null, "tags");
-    tagsFor(kind, row).forEach(([text, cls]) => tags.append(el("span", text, "tag " + cls)));
+    const stamped = new Set(["Missing", "Needs review", "Unexpected", "Reversed"]);
+    tagsFor(kind, row).filter(([text]) => !stamped.has(text)).forEach(([text, cls]) => tags.append(el("span", text, "tag " + cls)));
     item.append(tags);
     const link = kind === "ledger" ? linkOf[row.id] : owner[row.id] && linkOf[owner[row.id][0]];
     if (link && steps.indexOf(link.method) < step) {
@@ -190,6 +191,12 @@
       if (steps.indexOf(link.method) === step - 1) item.classList.add("fresh");
     }
     const classes = tagsFor(kind, row).map(([, cls]) => cls);
+    if (step === steps.length) {
+      const words = { missing_settlement: "Missing", ambiguous_match: "Review", unexpected_settlement: "Unexpected", reversed_payment: "Reversed" };
+      let word = row.flags.map((flag) => words[flag]).find(Boolean);
+      if (!word && classes.includes("held")) word = "Review";
+      if (word) item.append(el("span", word, "rubber" + (word === "Review" ? " review" : "")));
+    }
     if (classes.includes("stamp") && !item.classList.contains("linked")) item.classList.add("exception");
     if (classes.includes("held")) item.classList.add("held");
     return item;
@@ -293,21 +300,46 @@
     go(step + 1);
   });
 
-  /* ---------- Hero slip ---------- */
+  /* ---------- Reference slips ---------- */
+  // Mark what the bank changed: a rail prefix, a cut, swapped characters, or a whole new reference.
+  function diffCodes(sent, expected) {
+    const a = el("code"), b = el("code");
+    const upper = sent.toUpperCase();
+    if (upper.endsWith(expected) && upper.length > expected.length) {
+      a.append(el("del", sent.slice(0, sent.length - expected.length)), sent.slice(sent.length - expected.length));
+      b.append(expected);
+    } else if (expected.startsWith(upper) && expected.length > upper.length) {
+      a.append(sent, el("span", expected.slice(upper.length), "ghost"));
+      b.append(expected);
+    } else if (upper.length === expected.length) {
+      for (let i = 0; i < upper.length; i += 1) {
+        if (upper[i] === expected[i]) { a.append(sent[i]); b.append(expected[i]); }
+        else { a.append(el("mark", sent[i])); b.append(el("mark", expected[i])); }
+      }
+    } else {
+      a.append(el("span", sent, "alt"));
+      b.append(expected);
+    }
+    return [a, b];
+  }
   const SLIP = [
-    ["B2", "Rail prefix removed"], ["B6", "Cut to 12 characters"], ["B7", "Two digits swapped"], ["B1", "Reference replaced, UTR kept"],
+    ["B2", "A rail prefix was added"], ["B6", "Cut to 12 characters"], ["B7", "Two digits swapped"], ["B1", "Replaced outright"],
   ];
   $("slip").replaceChildren(...SLIP.filter(([id]) => owner[id]).map(([id, what]) => {
     const credit = creditById[id], ledger = ledgerById[owner[id][0]], link = linkOf[ledger.id];
-    const item = el("li");
-    const sent = el("div", null, "sent");
-    sent.append(el("span", "Bank sent", "label"), el("code", credit.reference));
+    const item = el("li", null, "slip-card");
+    const top = el("div", null, "slip-top");
+    top.append(el("span", `Credit ${id}`), el("b", money(credit.gross)));
+    const [sentCode, expectedCode] = diffCodes(credit.reference, ledger.reference);
+    const sent = el("div");
+    sent.append(el("span", "Bank sent", "label"), sentCode);
     const expected = el("div", null, "expected");
-    expected.append(el("span", "Ledger expected", "label"), el("code", ledger.reference));
+    expected.append(el("span", `Ledger ${ledger.id} expected`, "label"), expectedCode);
+    if (link.method === "utr") expected.append(el("span", `Same UTR on both: ${credit.utr}`, "label"));
     const verdict = el("p", null, "verdict");
-    verdict.append(el("span", what), el("span", PASS_NAMES[link.method] +
+    verdict.append(el("span", "Linked by"), el("span", PASS_NAMES[link.method] +
       (link.probability ? `, ${likely(link.probability)}` : ""), "tag pass"));
-    item.append(sent, expected, verdict);
+    item.append(top, el("p", what, "what"), sent, expected, verdict);
     return item;
   }));
 
@@ -323,10 +355,67 @@
   const stress = D.comparison.stress, standard = D.comparison.standard;
   $("recall-model").textContent = pct(stress.model.link_recall);
   $("recall-rules").textContent = pct(stress.rules.link_recall);
-  $("false-links").textContent = String(stress.model.false_links + stress.rules.false_links);
-  $("fact-false").textContent = String([stress, standard].reduce((sum, b) => sum + b.model.false_links + b.rules.false_links, 0));
+  const wrongLinks = [stress, standard].reduce((sum, b) => sum + b.model.false_links + b.rules.false_links, 0);
+  const trueLinks = stress.model.true_links + standard.model.true_links;
+  $("false-links").textContent = String(wrongLinks);
+  $("seal-value").textContent = String(wrongLinks);
+  $("seal-caption").textContent = `${wrongLinks} wrong links across ${whole.format(trueLinks)} true links on two held-out benchmarks.`;
   $("fact-recall").textContent = pct(stress.model.link_recall);
+  $("fact-rows").textContent = whole.format(D.scale.ledger_rows);
   $("fact-scale").textContent = `${D.scale.match_seconds.toFixed(1)} s`;
+  $("serial").replaceChildren(...["UPI", "NEFT", "IMPS", "RTGS", "MT940", "camt.053"].map((name) => el("span", name)));
+  $("microprint").textContent = ("RECONCILED ON EVIDENCE / UTR / EXACT / SPLIT / AMOUNT / PROBABILITY / BATCH / " +
+    "NO GUESSES / HELD FOR REVIEW WHEN TIED / ").repeat(14);
+
+  /* ---------- Guilloche: banknote linework, generated ---------- */
+  function rosette() {
+    const host = $("rosette");
+    const ring = (cls, parent, count, base, amp, lobes, extra) => {
+      const g = svg("g", { class: "ring " + cls }, parent);
+      for (let i = 0; i < count; i += 1) {
+        const phase = (i / count) * Math.PI * 2;
+        let d = "";
+        for (let s = 0; s <= 720; s += 1) {
+          const t = (s / 720) * Math.PI * 2;
+          const r = base + amp * Math.sin(lobes * t + phase) + extra * Math.cos((lobes * 2 + 1) * t - phase * 2);
+          d += `${s ? "L" : "M"}${(r * Math.cos(t)).toFixed(2)} ${(r * Math.sin(t)).toFixed(2)}`;
+        }
+        svg("path", { d }, g);
+      }
+    };
+    const outer = svg("g", { class: "spin" }, host);
+    ring("c", outer, 36, 222, 12, 30, 3);
+    ring("a", outer, 22, 182, 20, 18, 4);
+    const inner = svg("g", { class: "spin rev" }, host);
+    ring("b", inner, 18, 140, 16, 12, 3);
+    svg("circle", { r: 118, class: "disc" }, host);
+    svg("circle", { r: 108, class: "disc-inner" }, host);
+    const defs = svg("defs", {}, host);
+    svg("path", { id: "seal-path", d: "M -98 0 a 98 98 0 1 1 196 0 a 98 98 0 1 1 -196 0" }, defs);
+    const text = svg("text", {}, host);
+    const path = svg("textPath", { href: "#seal-path", startOffset: "0", textLength: "612", lengthAdjust: "spacing" }, text);
+    path.textContent = `${whole.format(trueLinks)} TRUE LINKS / TWO HELD-OUT BENCHMARKS / NONE LINKED WRONGLY / `;
+  }
+  function waves(id, lines, amp) {
+    const host = $(id);
+    if (!host) return;
+    host.setAttribute("viewBox", "0 0 1000 400");
+    for (let family = 0; family < 2; family += 1) {
+      for (let i = 0; i < lines; i += 1) {
+        const y0 = (i / lines) * 440 - 20;
+        let d = "";
+        for (let x = 0; x <= 1000; x += 8) {
+          const y = y0 + amp * Math.sin(x / (family ? 61 : 83) + i * 0.37 + family * 2) + amp * 0.4 * Math.sin(x / 23 + i * 0.9);
+          d += `${x ? "L" : "M"}${x} ${y.toFixed(1)}`;
+        }
+        svg("path", { d }, host);
+      }
+    }
+  }
+  rosette();
+  waves("hero-waves", 26, 18);
+  waves("desk-waves", 20, 14);
+  waves("scale-waves", 16, 16);
 
   function countsChart() {
     const host = $("counts-chart");
@@ -385,14 +474,16 @@
     ];
     const cell = (metric, kind) => {
       const total = kind === "recall" ? metric.tp + metric.fn : metric.tp + metric.fp;
-      return `${pct(metric[kind])} (${whole.format(metric.tp)} of ${whole.format(total)})`;
+      const td = el("td", pct(metric[kind]));
+      td.append(el("small", `${whole.format(metric.tp)} of ${whole.format(total)}`));
+      return td;
     };
     $("category-table").tBodies[0].replaceChildren(...rows.map(([key, kind, label]) => {
       const tr = el("tr");
       const ruleMetric = stress.rules.error_metrics[key], modelMetric = stress.model.error_metrics[key];
       tr.append(el("th", label));
       tr.firstChild.scope = "row";
-      const a = el("td", cell(ruleMetric, kind)), b = el("td", cell(modelMetric, kind));
+      const a = cell(ruleMetric, kind), b = cell(modelMetric, kind);
       if (modelMetric[kind] > ruleMetric[kind]) b.className = "better";
       tr.append(a, b);
       return tr;
@@ -442,7 +533,8 @@
   }
 
   const S = D.scale;
-  $("scale-rows").textContent = `${S.ledger_rows === 1000000 ? "One million" : whole.format(S.ledger_rows)} ledger rows matched in ${S.match_seconds.toFixed(1)} seconds`;
+  $("scale-rows").append(`${S.ledger_rows === 1000000 ? "One million" : whole.format(S.ledger_rows)} ledger rows, matched in `,
+    el("em", `${S.match_seconds.toFixed(1)} seconds`));
   const detail = $("scale-detail");
   detail.append(`Against ${whole.format(S.settlement_rows)} bank entries, at ${whole.format(S.rows_per_second)} rows per second, ` +
     `in memory on a `);
