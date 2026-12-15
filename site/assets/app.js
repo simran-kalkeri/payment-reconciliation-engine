@@ -358,8 +358,10 @@
   const wrongLinks = [stress, standard].reduce((sum, b) => sum + b.model.false_links + b.rules.false_links, 0);
   const trueLinks = stress.model.true_links + standard.model.true_links;
   $("false-links").textContent = String(wrongLinks);
-  $("seal-value").textContent = String(wrongLinks);
-  $("seal-caption").textContent = `${wrongLinks} wrong links across ${whole.format(trueLinks)} true links on two held-out benchmarks.`;
+  const sealValue = $("seal-value");
+  sealValue.replaceChildren((stress.model.link_recall * 100).toFixed(2), el("small", "%"));
+  $("seal-caption").textContent = `${pct(stress.model.link_recall)} of ${whole.format(stress.model.true_links)} true links found on the harder ` +
+    `benchmark, with ${wrongLinks} wrong links on either benchmark.`;
   $("fact-recall").textContent = pct(stress.model.link_recall);
   $("fact-rows").textContent = whole.format(D.scale.ledger_rows);
   $("fact-scale").textContent = `${D.scale.match_seconds.toFixed(1)} s`;
@@ -384,17 +386,18 @@
       }
     };
     const outer = svg("g", { class: "spin" }, host);
-    ring("c", outer, 36, 222, 12, 30, 3);
-    ring("a", outer, 22, 182, 20, 18, 4);
+    ring("c", outer, 36, 228, 11, 30, 3);
+    ring("a", outer, 22, 192, 18, 18, 4);
     const inner = svg("g", { class: "spin rev" }, host);
-    ring("b", inner, 18, 140, 16, 12, 3);
-    svg("circle", { r: 118, class: "disc" }, host);
-    svg("circle", { r: 108, class: "disc-inner" }, host);
+    ring("b", inner, 18, 155, 13, 12, 3);
+    svg("circle", { r: 132, class: "disc" }, host);
+    svg("circle", { r: 122, class: "disc-inner" }, host);
     const defs = svg("defs", {}, host);
-    svg("path", { id: "seal-path", d: "M -98 0 a 98 98 0 1 1 196 0 a 98 98 0 1 1 -196 0" }, defs);
+    svg("path", { id: "seal-path", d: "M -110 0 a 110 110 0 1 1 220 0 a 110 110 0 1 1 -220 0" }, defs);
     const text = svg("text", {}, host);
-    const path = svg("textPath", { href: "#seal-path", startOffset: "0", textLength: "612", lengthAdjust: "spacing" }, text);
-    path.textContent = `${whole.format(trueLinks)} TRUE LINKS / TWO HELD-OUT BENCHMARKS / NONE LINKED WRONGLY / `;
+    const path = svg("textPath", { href: "#seal-path", startOffset: "0", textLength: "688", lengthAdjust: "spacing" }, text);
+    path.textContent = `${whole.format(stress.model.predicted_links)} OF ${whole.format(stress.model.true_links)} LINKS FOUND / ` +
+      `HELD-OUT SEED 271828 / ${wrongLinks ? whole.format(wrongLinks) : "NONE"} LINKED WRONGLY / `;
   }
   function waves(id, lines, amp) {
     const host = $(id);

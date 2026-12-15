@@ -142,7 +142,7 @@ button:disabled { opacity: 0.45; cursor: default; }
 .cta { display: flex; flex-wrap: wrap; gap: 12px; margin-top: 34px; }
 .cta .primary { box-shadow: 0 10px 30px -10px rgba(95, 224, 166, 0.55); }
 
-.seal { position: relative; margin: 0; aspect-ratio: 1; width: 100%; max-width: 500px; justify-self: center; }
+.seal { position: relative; margin: 0; aspect-ratio: 1; container-type: inline-size; width: 100%; max-width: 500px; justify-self: center; }
 .seal svg { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; }
 .seal svg .ring path { fill: none; stroke-width: 0.7; }
 .seal svg .ring.a path { stroke: rgba(95, 224, 166, 0.55); }
@@ -154,8 +154,10 @@ button:disabled { opacity: 0.45; cursor: default; }
 .seal svg .disc { fill: var(--note); stroke: rgba(227, 194, 118, 0.6); stroke-width: 1; }
 .seal svg .disc-inner { fill: none; stroke: rgba(227, 194, 118, 0.35); stroke-width: 0.6; stroke-dasharray: 2 3; }
 .seal-face { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; pointer-events: none; }
-.denom { font: 800 clamp(5rem, 11vw, 8.6rem)/0.9 var(--display); color: var(--gold); letter-spacing: -0.04em; text-shadow: 0 2px 0 rgba(0, 0, 0, 0.25); }
-.denom-label { font: 600 0.95rem var(--text); color: var(--note-ink); margin-top: 6px; }
+.denom { font: 800 11cqw/0.9 var(--display); color: var(--gold); letter-spacing: -0.045em; text-shadow: 0 2px 0 rgba(0, 0, 0, 0.25); display: flex; align-items: flex-start; }
+.denom small { font-size: 0.46em; margin: 0.12em 0 0 0.06em; letter-spacing: 0; }
+.denom-kicker { font: 600 2.3cqw var(--mono); letter-spacing: 0.2em; text-transform: uppercase; color: var(--gold); opacity: 0.8; margin-bottom: 1.6cqw; }
+.denom-label { font: 500 2.9cqw/1.3 var(--text); color: var(--note-ink); margin-top: 1.6cqw; max-width: 14ch; text-align: center; }
 @keyframes spin { to { transform: rotate(360deg); } }
 
 .ledger-strip { z-index: 1; display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); margin: clamp(40px, 6vw, 72px) auto 0; border-top: 1px solid rgba(140, 220, 180, 0.22); }
