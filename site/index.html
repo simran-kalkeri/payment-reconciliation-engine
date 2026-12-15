@@ -9,13 +9,13 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Red+Hat+Display:wght@600;800&family=Red+Hat+Mono:wght@400;500&family=Red+Hat+Text:wght@400;500;600&display=swap">
-<link rel="stylesheet" href="assets/style.css?v=1">
+<link rel="stylesheet" href="assets/style.css?v=2">
 <script>
   try { const saved = localStorage.getItem("recon-theme"); if (saved) document.documentElement.dataset.theme = saved; } catch (e) {}
 </script>
 </head>
 <body>
-<header class="top">
+<header class="top"><div class="top-inner">
   <a class="brand" href="./"><img src="assets/mark.svg" alt="" width="26" height="26"><span>Payment Reconciliation Engine</span></a>
   <nav aria-label="Sections">
     <a href="#board">Matching</a>
@@ -25,38 +25,54 @@
     <a href="https://github.com/simran-kalkeri/payment-reconciliation-engine">GitHub</a>
     <button class="theme" type="button" id="theme" aria-label="Switch colour theme"><span aria-hidden="true"></span></button>
   </nav>
-</header>
+</div></header>
 
 <main>
   <section class="hero">
-    <h1>Match every expected payment to the money that actually arrived.</h1>
-    <p class="lede">A reconciliation engine for UPI and bank settlement files. It links a merchant's ledger to the bank's credits on the strongest evidence first, explains every link, and when two answers fit equally well it asks a person instead of guessing.</p>
+    <div class="hero-copy">
+      <h1>Match every expected payment to the money that actually arrived.</h1>
+      <p class="lede">A reconciliation engine for UPI and bank settlement files. It links a merchant's ledger to the bank's credits on the strongest evidence first, explains every link, and when two answers fit equally well it asks a person instead of guessing.</p>
+      <div class="cta">
+        <a class="button primary" href="#board">Step through a day</a>
+        <a class="button quiet" href="https://github.com/simran-kalkeri/payment-reconciliation-engine">View the source</a>
+      </div>
+      <dl class="facts">
+        <div><dt>Wrong links on both benchmarks</dt><dd id="fact-false">0</dd></div>
+        <div><dt>Links found, harder benchmark</dt><dd id="fact-recall"></dd></div>
+        <div><dt>One million rows</dt><dd id="fact-scale"></dd></div>
+      </dl>
+    </div>
+    <figure class="slip" aria-labelledby="slip-title">
+      <figcaption id="slip-title"><strong>What banks do to your references</strong><span>Four credits from the example day, and the pass that still matched each one</span></figcaption>
+      <ol id="slip"></ol>
+    </figure>
   </section>
 
   <section class="board-wrap" id="board" aria-labelledby="board-title">
     <div class="board-head">
       <div>
         <h2 id="board-title">One day for one merchant</h2>
-        <p>Twelve expected payments and eleven bank entries, run through the real engine. Step through its passes in the order it runs them.</p>
+        <p>Twelve expected payments and eleven bank entries, run through the real engine. Click a pass, or step through them in the order the engine runs them.</p>
       </div>
       <div class="controls">
+        <button type="button" class="quiet" id="play">Play all</button>
         <button type="button" class="primary" id="next">Run the first pass</button>
-        <button type="button" class="quiet" id="reset" disabled>Start over</button>
       </div>
     </div>
     <ol class="passes" id="passes" aria-label="Matching passes"></ol>
     <div class="explain" id="explain" aria-live="polite"></div>
     <div class="board" id="board-grid">
       <div class="side">
-        <h3>Ledger <span>what the merchant expected</span></h3>
+        <div class="side-head"><h3>Ledger</h3><span>what the merchant expected</span><b id="ledger-count"></b></div>
         <ul id="ledger" class="rows"></ul>
       </div>
       <svg class="wires" id="wires" aria-hidden="true"></svg>
       <div class="side">
-        <h3>Bank file <span>what arrived</span></h3>
+        <div class="side-head"><h3>Bank file</h3><span>what arrived</span><b id="credit-count"></b></div>
         <ul id="credits" class="rows"></ul>
       </div>
     </div>
+    <p class="board-foot"><button type="button" class="link" id="reset">Start over</button> Hover or tab to a row to trace its link.</p>
   </section>
 
   <section class="results" id="results" aria-labelledby="results-title">
@@ -148,7 +164,7 @@ docker compose up -d --wait db
 </footer>
 
 <div class="tip" id="tip" role="status" hidden></div>
-<script src="assets/data.js?v=1"></script>
-<script src="assets/app.js?v=1"></script>
+<script src="assets/data.js?v=2"></script>
+<script src="assets/app.js?v=2"></script>
 </body>
 </html>

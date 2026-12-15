@@ -5,6 +5,7 @@
   const rupees = new Intl.NumberFormat("en-IN", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
   const whole = new Intl.NumberFormat("en-US");
   const money = (paise) => "₹" + rupees.format(paise / 100);
+  const likely = (p) => `${Math.min(p * 100, 99.9).toFixed(1)}% likely`;
   const pct = (value) => (value * 100).toFixed(2).replace(/\.?0+$/, "") + "%";
 
   function el(tag, text, cls) {
@@ -69,7 +70,7 @@
 
   function probabilityText(id) {
     const value = linkOf[id] && linkOf[id].probability;
-    return value === null || value === undefined ? "" : ` (probability ${value.toFixed(2)})`;
+    return value === null || value === undefined ? "" : ` (${likely(value)})`;
   }
   const join = (ids) => ids.length < 2 ? ids.join("") : ids.slice(0, -1).join(", ") + " and " + ids[ids.length - 1];
   const of = (method) => (B.steps.find((step) => step.method === method) || { links: [] }).links;
@@ -114,12 +115,19 @@
 
   let step = 0;   // number of steps applied
 
+  const stepName = (method) => method === "report" ? "Daily report" : PASS_NAMES[method];
+
   function passList() {
     $("passes").replaceChildren(...steps.map((method, index) => {
       const item = el("li");
-      item.append(el("b", String(index + 1)), document.createTextNode(method === "report" ? "Daily report" : PASS_NAMES[method]));
+      const button = el("button");
+      button.type = "button";
+      button.append(el("span", index < step - 1 ? "\u2713" : String(index + 1), "dot"), el("span", stepName(method), "name"));
+      button.setAttribute("aria-label", `${index + 1}. ${stepName(method)}`);
+      button.addEventListener("click", () => { stop(); go(index + 1); });
       if (index < step - 1) item.className = "done";
-      if (index === step - 1) { item.className = "current"; item.setAttribute("aria-current", "step"); }
+      if (index === step - 1) { item.className = "current"; button.setAttribute("aria-current", "step"); }
+      item.append(button);
       return item;
     }));
   }
@@ -181,6 +189,9 @@
       item.classList.add("linked");
       if (steps.indexOf(link.method) === step - 1) item.classList.add("fresh");
     }
+    const classes = tagsFor(kind, row).map(([, cls]) => cls);
+    if (classes.includes("stamp") && !item.classList.contains("linked")) item.classList.add("exception");
+    if (classes.includes("held")) item.classList.add("held");
     return item;
   }
 
@@ -238,27 +249,68 @@
       path.classList.toggle("lit", on && (path.dataset.ledger === id || path.dataset.credit === id)));
   }
 
+  const linkedLedger = () => B.ledger.filter((row) => linkOf[row.id] && steps.indexOf(linkOf[row.id].method) < step).length;
+  const claimedCredits = () => B.credits.filter((row) => owner[row.id] && steps.indexOf(linkOf[owner[row.id][0]].method) < step).length;
+
   function render() {
     passList();
     renderRows();
     drawWires();
     const explain = $("explain");
+    const badge = el("span", String(step), "badge");
+    const body = el("div");
     if (step === 0) {
-      explain.replaceChildren(el("h3", "Nothing linked yet"),
+      body.append(el("h3", "Nothing linked yet"),
         el("p", "Each pass only looks at what earlier, stronger passes left unclaimed, and links only what it can decide uniquely."));
     } else {
       const [title, text] = EXPLAIN[steps[step - 1]]();
-      explain.replaceChildren(el("h3", `${step}. ${title}`), el("p", text));
+      body.append(el("h3", title), el("p", text));
     }
+    explain.replaceChildren(badge, body);
+    explain.classList.toggle("final", step === steps.length);
+    $("ledger-count").textContent = `${linkedLedger()} of ${B.ledger.length} linked`;
+    $("credit-count").textContent = `${claimedCredits()} of ${B.credits.filter((row) => row.entry_type === "payment").length} claimed`;
     const next = $("next");
-    next.disabled = step === steps.length;
-    next.textContent = step === 0 ? "Run the first pass" : step === steps.length ? "All passes run"
-      : step === steps.length - 1 ? "Build the daily report" : `Run pass ${step + 1}: ${PASS_NAMES[steps[step]]}`;
+    next.textContent = step === 0 ? "Run the first pass" : step === steps.length ? "Replay from pass 1"
+      : step === steps.length - 1 ? "Build the daily report" : `Next: ${PASS_NAMES[steps[step]]}`;
     $("reset").disabled = step === 0;
+    $("play").textContent = timer ? "Pause" : step === steps.length ? "Play again" : "Play all";
   }
 
-  $("next").addEventListener("click", () => { if (step < steps.length) { step += 1; render(); } });
-  $("reset").addEventListener("click", () => { step = 0; render(); $("next").focus(); });
+  let timer = null;
+  function go(target) { step = Math.max(0, Math.min(steps.length, target)); render(); }
+  function stop() { if (timer) { clearInterval(timer); timer = null; } }
+  $("next").addEventListener("click", () => { stop(); go(step === steps.length ? 1 : step + 1); });
+  $("reset").addEventListener("click", () => { stop(); go(0); $("next").focus(); });
+  $("play").addEventListener("click", () => {
+    if (timer) { stop(); render(); return; }
+    if (step === steps.length) step = 0;
+    timer = setInterval(() => {
+      if (step >= steps.length) { stop(); render(); return; }
+      go(step + 1);
+      if (step === steps.length) { stop(); render(); }
+    }, 1700);
+    go(step + 1);
+  });
+
+  /* ---------- Hero slip ---------- */
+  const SLIP = [
+    ["B2", "Rail prefix removed"], ["B6", "Cut to 12 characters"], ["B7", "Two digits swapped"], ["B1", "Reference replaced, UTR kept"],
+  ];
+  $("slip").replaceChildren(...SLIP.filter(([id]) => owner[id]).map(([id, what]) => {
+    const credit = creditById[id], ledger = ledgerById[owner[id][0]], link = linkOf[ledger.id];
+    const item = el("li");
+    const sent = el("div", null, "sent");
+    sent.append(el("span", "Bank sent", "label"), el("code", credit.reference));
+    const expected = el("div", null, "expected");
+    expected.append(el("span", "Ledger expected", "label"), el("code", ledger.reference));
+    const verdict = el("p", null, "verdict");
+    verdict.append(el("span", what), el("span", PASS_NAMES[link.method] +
+      (link.probability ? `, ${likely(link.probability)}` : ""), "tag pass"));
+    item.append(sent, expected, verdict);
+    return item;
+  }));
+
   for (const list of ["ledger", "credits"]) {
     const node = $(list);
     node.addEventListener("mouseover", (event) => { const li = event.target.closest("li"); if (li) light(li.dataset.id, true); });
@@ -272,6 +324,9 @@
   $("recall-model").textContent = pct(stress.model.link_recall);
   $("recall-rules").textContent = pct(stress.rules.link_recall);
   $("false-links").textContent = String(stress.model.false_links + stress.rules.false_links);
+  $("fact-false").textContent = String([stress, standard].reduce((sum, b) => sum + b.model.false_links + b.rules.false_links, 0));
+  $("fact-recall").textContent = pct(stress.model.link_recall);
+  $("fact-scale").textContent = `${D.scale.match_seconds.toFixed(1)} s`;
 
   function countsChart() {
     const host = $("counts-chart");
