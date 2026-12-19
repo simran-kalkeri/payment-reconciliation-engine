@@ -76,7 +76,7 @@ On the development seed, score/margin pairs of 80/6, 88/8 and 94/10 missed 12, 2
 
 ## Demo / Screenshots
 
-There is no hosted demo; the dashboard runs locally at [localhost:8765](http://localhost:8765/). A walkthrough of a two-file dashboard run is in the [project write-up (PDF)](docs/project-write-up.pdf), and a sample output is the [May 12 daily report](artifacts/evidence/reports/2025-05-12/report.md).
+The [project site](https://simran-kalkeri.github.io/payment-reconciliation-engine/) lets you zip up an example day matched by the engine. There is no hosted demo of the dashboard; it runs locally at [localhost:8765](http://localhost:8765/). A walkthrough of a two-file dashboard run is in the [project write-up (PDF)](docs/project-write-up.pdf), and a sample output is the [May 12 daily report](artifacts/evidence/reports/2025-05-12/report.md).
 
 <!-- Add dashboard screenshots here, e.g. ![Pipeline view](docs/images/pipeline.png) -->
 
