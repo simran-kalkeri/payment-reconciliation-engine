@@ -12,7 +12,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Alfa+Slab+One&family=Geologica:wght@400;600;800&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="assets/style.css?v=39">
+<link rel="stylesheet" href="assets/style.css?v=42">
 <script>document.documentElement.dataset.theme = localStorage.getItem("zip-theme") || "light";</script>
 <script type="importmap">{ "imports": { "three": "https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js" } }</script>
 </head>
@@ -36,11 +36,10 @@
 
 <main>
 <section id="results" class="results">
-  <div class="split"><h2>9,062 matches to find, not one wrong</h2>
-    <p>I hid them in a made-up test set full of cut references, split payments and undeclared fees. The longer a zip stays open, the more matches it missed.</p></div>
-  <figure><figcaption><b>Older fixed rules</b><span><b id="r-rules"></b> missed</span></figcaption><canvas data-who="rules" role="img" aria-label="A zip left far open"></canvas></figure>
-  <figure><figcaption><b>With the model</b><span><b id="r-model"></b> missed</span></figcaption><canvas data-who="model" role="img" aria-label="A zip almost closed"></canvas></figure>
-  <p class="fine">The open parts are to scale. The closed parts are cut short, because thousands of matches would never fit here. The model also set 62 records aside for a person instead of guessing.</p>
+  <canvas id="heap" aria-hidden="true"></canvas>
+  <div class="split"><div><h2>9,062 matches to find, not one wrong</h2>
+    <p>I hid them in a made-up test set full of cut references, split payments and undeclared fees. Each tag on the floor is one the engine missed.</p></div>
+    <div class="tally"><div aria-live="polite"><b id="h-n">203</b><p id="h-say"></p></div><button id="h-go" class="btn"></button></div></div>
 </section>
 
 <section id="files" class="files">
@@ -75,7 +74,7 @@ docker compose up -d --wait db
 </main>
 
 <footer><p>Made by Simran Kalkeri with Python and PostgreSQL.</p><p><a href="https://github.com/simran-kalkeri/payment-reconciliation-engine/blob/main/docs/write-up.md">How it was tested</a><a href="https://github.com/simran-kalkeri/payment-reconciliation-engine/blob/main/docs/business-rules.md">Matching rules</a><a href="https://github.com/simran-kalkeri/payment-reconciliation-engine/tree/main/artifacts/evidence">Evidence files</a></p></footer>
-<script src="assets/data.js?v=39"></script>
-<script type="module" src="assets/app.js?v=39"></script>
+<script src="assets/data.js?v=42"></script>
+<script type="module" src="assets/app.js?v=42"></script>
 </body>
 </html>

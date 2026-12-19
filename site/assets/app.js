@@ -47,35 +47,52 @@ $("#theme").onclick = () => { root.dataset.theme = isDark() ? "light" : "dark"; 
     pull.style.transform = `translate(${(z.at - p + 6).toFixed(1)}px, ${y.toFixed(1)}px)`;
   }
   (async () => {
-    try { const { zip } = await import("./zip.js?v=39"); z = zip(canvas); } catch (e) { console.warn("3D zip unavailable", e); box.remove(); pull.remove(); go.remove(); return; }
+    try { const { zip } = await import("./zip.js?v=42"); z = zip(canvas); } catch (e) { console.warn("3D zip unavailable", e); box.remove(); pull.remove(); go.remove(); return; }
     z.stop = 0; z.theme(isDark()); themed.push(() => z.theme(isDark())); fit(); new ResizeObserver(fit).observe(hero); document.fonts.ready.then(fit);
     let on = true, busy = false; const tick = () => { busy = on; if (!on) return; z.draw(performance.now(), held && moved); place(); requestAnimationFrame(tick); }; watch(hero, (v) => { on = v; if (v && !busy) tick(); }); tick(); if (!still) setTimeout(() => z.stop === 0 && !playing && !held && z.jam(), 1400);
   })();
 }
 
-/* ---------- two zips, open by what each one missed ---------- */
-for (const c of document.querySelectorAll("canvas[data-who]")) {
-  const g = c.getContext("2d"), S = D.comparison.stress, miss = S[c.dataset.who].missed_links, most = S.rules.missed_links, out = $(`#r-${c.dataset.who}`); let at = still ? 1 : 0, w = 0, h = 0, run = 0; out.textContent = num(miss);
-  function paint() {
-    const css = getComputedStyle(root), v = (n) => css.getPropertyValue(n).trim(), mid = h * 0.45, end = w - (w * 0.72 * miss) / most, x0 = w * 0.06 + (end - w * 0.06) * at, most2 = h * 0.2, run2 = h * 1.5, gap = (x) => { const p = Math.max(0, Math.min(1, (x - x0) / run2)); return most2 * p * p * (3 - 2 * p); };
-    const side = (d, pad) => { g.beginPath(); g.moveTo(0, mid + d * (gap(0) + pad)); for (let x = 0; x <= w; x += 4) g.lineTo(x, mid + d * (gap(x) + pad)); g.lineTo(w, mid + d * (gap(w) + pad)); g.lineTo(w, d < 0 ? 0 : h * 0.9); g.lineTo(0, d < 0 ? 0 : h * 0.9); g.closePath(); };
-    g.clearRect(0, 0, w, h); g.save();
-    // torn left edge: the closed part carries on
-    g.beginPath(); const n = 9, z = h * 0.05; g.moveTo(w, 0); g.lineTo(z, 0); for (let i = 1; i <= n; i++) g.lineTo(i % 2 ? 0 : z, (h * 0.9 * i) / n); g.lineTo(w, h * 0.9); g.closePath(); g.clip();
-    g.fillStyle = v("--satin"); g.fillRect(0, 0, w, h); const tooth = h * 0.055;
-    for (const d of [-1, 1]) {
-      g.fillStyle = "#2c0d18"; side(d, 0); g.fill(); g.fillStyle = v(d < 0 ? "--cord" : "--quilt"); side(d, tooth * 1.7); g.fill();
-      g.strokeStyle = "#fff3d6bb"; g.lineWidth = Math.max(1.2, h * 0.012); g.setLineDash([h * 0.06, h * 0.04]); g.beginPath(); for (let x = 0; x <= w; x += 4) g.lineTo(x, mid + d * (gap(x) + tooth * 2.7)); g.stroke(); g.setLineDash([]);
-      const step = h * 0.085; for (let i = 0, x = d > 0 ? step / 2 : 0; x < w; i++, x += step) { const y = mid + d * gap(x); g.fillStyle = "#f3c264"; g.fillRect(x, d < 0 ? y - tooth * 1.1 : y - tooth * 0.35, step * 0.46, tooth * 1.45); }
-    }
-    g.restore();
-    const s = h * 0.17, b = g.createLinearGradient(0, mid - s, 0, mid + s); b.addColorStop(0, "#ffe2a0"); b.addColorStop(0.5, "#e8a63a"); b.addColorStop(1, "#a96f1e"); g.save(); g.shadowColor = "#0008"; g.shadowBlur = h * 0.07; g.shadowOffsetY = h * 0.03; g.fillStyle = b;
-    g.beginPath(); g.roundRect(x0 - s * 0.9, mid - s * 0.72, s * 2, s * 1.44, s * 0.42); g.fill(); g.beginPath(); g.roundRect(x0 - s * 0.42, mid - s * 0.2, s * 0.84, h * 0.5, s * 0.4); g.roundRect(x0 - s * 0.16, mid + h * 0.17, s * 0.32, h * 0.2, s * 0.16); g.fill("evenodd"); g.restore();
+/* ---------- every missed match, on the floor ---------- */
+(async () => {
+  const c = $("#heap"), room = c.parentElement, g = c.getContext("2d"), n = $("#h-n"), go = $("#h-go"), M = D.comparison.stress, most = M.rules.missed_links, few = M.model.missed_links; let model = false, count = 0;
+  const say = () => { go.textContent = model ? "Back to the old rules" : "Bring in the model"; $("#h-say").textContent = model ? `missed with the model. It set ${M.model.held_for_review} records aside for a person instead of guessing.` : "missed by the older fixed rules."; };
+  function tally(to) { const from = +n.textContent, t0 = performance.now(), me = ++count; if (still) return void (n.textContent = to); const f = () => { if (me !== count) return; const p = Math.min(1, (performance.now() - t0) / 1100); n.textContent = Math.round(from + (to - from) * p); if (p < 1) requestAnimationFrame(f); }; f(); }
+  let swap = () => {}; n.textContent = most; say(); go.onclick = () => { model = !model; say(); tally(model ? few : most); swap(); };
+  let X; try { X = await import("https://cdn.jsdelivr.net/npm/matter-js@0.20.0/+esm"); } catch (e) { return console.warn("heap unavailable", e); }
+  const { Engine, Bodies, Body, Composite, Sleeping } = X.default || X;
+  let w = 0, h = 0, tw = 0, th = 0, r = 1, engine, tags = [], fly = [], art, on = false, busy = false, begun = false;
+  function draw1(paper, mark) { // one tag, drawn once and stamped many times
+    const a = document.createElement("canvas"), k = r * 1.5, p = 5; a.width = (tw + p * 2) * k; a.height = (th + p * 2) * k; const q = a.getContext("2d"); q.scale(k, k); q.translate(p, p); const v = th * 0.26;
+    q.shadowColor = "#0007"; q.shadowBlur = 3 * k; q.shadowOffsetY = 1.4 * k; q.fillStyle = paper; q.beginPath(); q.moveTo(v, 0); q.lineTo(tw, 0); q.lineTo(tw, th); q.lineTo(v, th); q.lineTo(0, th - v); q.lineTo(0, v); q.closePath(); q.moveTo(th * 0.38 + th * 0.09, th / 2); q.arc(th * 0.38, th / 2, th * 0.09, 0, 7, true); q.fill("evenodd"); q.shadowColor = "#0000";
+    q.strokeStyle = "#2c0d1855"; q.lineWidth = 0.8; q.setLineDash([2.5, 2]); q.strokeRect(th * 0.62, th * 0.12, tw - th * 0.74, th * 0.76); q.fillStyle = mark; q.font = `800 ${th * 0.66}px Geologica, sans-serif`; q.textAlign = "center"; q.textBaseline = "middle"; q.fillText("₹", th * 0.62 + (tw - th * 0.74) / 2, th * 0.54); return a;
   }
-  function close() { if (still) return paint(); const t0 = performance.now(), step = (now) => { const p = Math.min(1, Math.max(0, now - t0) / 2200); at = 1 - (1 - p) ** 3; paint(); if (p < 1) run = requestAnimationFrame(step); }; cancelAnimationFrame(run); run = requestAnimationFrame(step); }
-  new ResizeObserver(() => { if (c.clientWidth === w) return; w = c.clientWidth; h = w < 700 ? 104 : 132; const r = Math.min(2, devicePixelRatio || 1); c.width = w * r; c.height = h * r; c.style.height = `${h}px`; g.setTransform(r, 0, 0, r, 0, 0); paint(); }).observe(c);
-  themed.push(paint); let done = false; watch(c, (v) => { if (v && !done) { done = true; close(); } });
-}
+  const drop = (k, high) => { for (let i = 0; i < k; i++) { const b = Bodies.rectangle(tw + Math.random() * (w - tw * 2), -high * Math.random() - th, tw, th, { restitution: 0.18, friction: 0.5, density: 0.002, angle: Math.random() * 6.3, chamfer: { radius: 2 } }); b.paint = Math.floor(Math.random() * 3); Body.setAngularVelocity(b, (Math.random() - 0.5) * 0.2); tags.push(b); Composite.add(engine.world, b); } };
+  const rouse = () => { for (const b of tags) Sleeping.set(b, false); if (on && !busy) tick(); };
+  function paint() {
+    g.setTransform(r, 0, 0, r, 0, 0); g.clearRect(0, 0, w, h); const put = (p, a, img) => { g.setTransform(r, 0, 0, r, p.x * r, p.y * r); g.rotate(a); g.drawImage(img, -tw / 2 - 5, -th / 2 - 5, tw + 10, th + 10); };
+    for (const b of tags) put(b.position, b.angle, art[b.paint]); for (const f of fly) put(f, f.a, f.wait > 18 ? art[f.paint] : art[3]);
+  }
+  function step() {
+    Engine.update(engine, 1000 / 60); for (const b of tags) if (b.position.y > h + 80) Body.setPosition(b, { x: w / 2, y: -40 });
+    for (const f of fly) if (--f.wait < 0) { f.vy -= 0.55; f.x += f.vx; f.y += f.vy; f.a += f.spin; } fly = fly.filter((f) => f.y > -60);
+  }
+  let last = 0; function tick() { busy = on && (fly.length > 0 || tags.some((b) => !b.isSleeping)); if (!busy) return; const now = performance.now(), slow = now - last > 24 && now - last < 200; last = now; step(); if (slow) step(); paint(); requestAnimationFrame(tick); }
+  const settle = () => { for (let i = 0; i < 500; i++) step(); fly = []; paint(); };
+  function size() {
+    w = room.clientWidth; h = room.clientHeight; r = Math.min(1.75, devicePixelRatio || 1); c.width = w * r; c.height = h * r; const floor = parseFloat(getComputedStyle(room).paddingBottom) * 0.86; tw = Math.sqrt((w * floor * 0.72) / most / 0.66); th = tw * 0.66; art = [draw1("#fff3d6", "#d9452f"), draw1("#ffb9ab", "#6b1730"), draw1("#ff8a77", "#2c0d18"), draw1("#ffd45e", "#0f5c47")];
+    engine = Engine.create({ enableSleeping: true, positionIterations: 5, velocityIterations: 4 }); engine.gravity.y = 1.15; tags = []; fly = []; const wall = { isStatic: true, friction: 0.6 }; Composite.add(engine.world, [Bodies.rectangle(w / 2, h + 40, w + 400, 80, wall), Bodies.rectangle(-40, h / 2 - 1500, 80, h + 4000, wall), Bodies.rectangle(w + 40, h / 2 - 1500, 80, h + 4000, wall)]);
+    if (begun) { drop(model ? few : most, h); settle(); }
+  }
+  swap = () => {
+    if (!begun) return; if (model) { const go = tags.sort(() => Math.random() - 0.5).splice(0, most - few); go.forEach((b, i) => { Composite.remove(engine.world, b); fly.push({ x: b.position.x, y: b.position.y, a: b.angle, paint: b.paint, vx: (Math.random() - 0.5) * 3, vy: 0, spin: (Math.random() - 0.5) * 0.12, wait: 20 + i * 0.45 }); }); } else { fly = []; drop(most - few, h * 1.2); }
+    if (still) return settle(); rouse();
+  };
+  const shove = (e, power) => { if (!begun || still) return; const q = c.getBoundingClientRect(), x = e.clientX - q.left, y = e.clientY - q.top, far = power > 6 ? 130 : 55; let hit = false; for (const b of tags) { const dx = b.position.x - x, dy = b.position.y - y, d = Math.hypot(dx, dy); if (d < far) { hit = true; Sleeping.set(b, false); const k = (1 - d / far) * power; Body.setVelocity(b, { x: b.velocity.x + (dx / (d || 1)) * k, y: b.velocity.y - k * 0.9 }); Body.setAngularVelocity(b, b.angularVelocity + (Math.random() - 0.5) * 0.1 * k); } } if (hit && on && !busy) tick(); };
+  room.addEventListener("pointerdown", (e) => { if (!e.target.closest("button")) shove(e, 15); }); room.addEventListener("pointermove", (e) => { if (e.pointerType === "mouse") shove(e, Math.min(5, Math.hypot(e.movementX, e.movementY) * 0.16)); });
+  await document.fonts.load("800 20px Geologica", "₹").catch(() => {}); size(); new ResizeObserver(() => { if (room.clientWidth !== w || Math.abs(room.clientHeight - h) > 60) size(); }).observe(room);
+  new IntersectionObserver(([e]) => { on = e.isIntersecting; if (!on) return; if (!begun && e.intersectionRatio > 0.3) { begun = true; drop(model ? few : most, h * 1.6); if (still) return settle(); } if (begun && !still && !busy) tick(); }, { threshold: [0, 0.35] }).observe(room);
+})();
 
 /* ---------- a bank statement ---------- */
 {
