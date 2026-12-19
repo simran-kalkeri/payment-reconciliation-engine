@@ -20,8 +20,10 @@ $("#theme").onclick = () => { root.dataset.theme = isDark() ? "light" : "dark"; 
   for (const s of SLOTS) { const k = Math.max(s.up.length, s.down.length); s.k = k; s.tags = [...s.up.map((id, i) => [id, 1, i, s.up.length]), ...s.down.map((id, i) => [id, -1, i, s.down.length])].map(([id, dir, i, n]) => { const r = dir > 0 ? L[id] : B[id], e = document.createElement(s.tie && dir > 0 ? "button" : "div"); e.innerHTML = `${inr(r.gross)}<small${r.reference.length > 18 ? ' class="long"' : ""}>${r.reference}</small>`; if (s.tie && dir > 0) { e.tabIndex = -1; e.onclick = () => choose(id); } box.append(e); return { id, e, dir, off: (i - (n - 1) / 2) * (k / n), drop: 0, aim: 0 }; }); }
   const total = SLOTS.reduce((t, s) => t + s.k, 0), TIE = 7, END = 8;
   function fit() {
-    const w = hero.clientWidth, h = hero.clientHeight, slim = w < 900, margin = slim ? 40 : w * 0.05; unit = slim ? 92 : Math.max(86, (w - margin * 2 + 10) / total); let a = margin; for (const s of SLOTS) { s.a = a; s.end = a + s.k * unit; s.mid = (a + s.end) / 2; a = s.end; }
-    const say = $(".say"), y = slim ? Math.max(say.offsetTop + say.offsetHeight + 138, h * 0.53) : Math.max(h * 0.575, say.offsetTop + say.offsetHeight + 160), was = z.stop ?? 0; box.style.setProperty("--w", `${Math.min(unit - 8, 118)}px`); z.size(w, h, y, a + margin + (slim ? 40 : 0), slim ? 37 : Math.min(54, h * 0.062)); hero.style.background = "none";
+    hero.style.minHeight = "";
+    const w = hero.clientWidth, slim = w < 900, margin = slim ? 40 : w * 0.05; unit = slim ? 92 : Math.max(86, (w - margin * 2 + 10) / total); let a = margin; for (const s of SLOTS) { s.a = a; s.end = a + s.k * unit; s.mid = (a + s.end) / 2; a = s.end; }
+    // room for the intro above the tags and the caption below them, whatever the window size
+    const say = $(".say"), told = $(".told"), gap = slim ? 37 : Math.min(54, hero.clientHeight * 0.062), low = gap + 106 + told.offsetHeight + parseFloat(getComputedStyle(told).bottom), top = say.offsetTop + say.offsetHeight + (w < 600 ? 138 : slim ? 148 : 170), h = Math.max(hero.clientHeight, Math.ceil(top + low)), y = Math.max(top, Math.min(h * (slim ? 0.53 : 0.575), h - low)), was = z.stop ?? 0; box.style.setProperty("--w", `${Math.min(unit - 8, 118)}px`); z.size(w, h, y, a + margin + (slim ? 40 : 0), gap); hero.style.minHeight = `${h}px`; hero.style.background = "none";
     $(".side.a").style.top = `${y - 236}px`; set(was, true);
   }
   const rest = (n) => (n === 0 ? SLOTS[0].a - 14 : SLOTS[n - 1].end - 4), next = (n) => (n === 4 ? 6 : n + 1); // slots 5 and 6 are one pass
@@ -44,7 +46,7 @@ $("#theme").onclick = () => { root.dataset.theme = isDark() ? "light" : "dark"; 
     pull.style.transform = `translate(${(z.at - p + 6).toFixed(1)}px, ${y.toFixed(1)}px)`;
   }
   (async () => {
-    try { const { zip } = await import("./zip.js?v=35"); z = zip(canvas); } catch (e) { console.warn("3D zip unavailable", e); box.remove(); pull.remove(); go.remove(); return; }
+    try { const { zip } = await import("./zip.js?v=37"); z = zip(canvas); } catch (e) { console.warn("3D zip unavailable", e); box.remove(); pull.remove(); go.remove(); return; }
     z.stop = 0; z.theme(isDark()); themed.push(() => z.theme(isDark())); fit(); new ResizeObserver(fit).observe(hero); document.fonts.ready.then(fit);
     let on = true, busy = false; const tick = () => { busy = on; if (!on) return; z.draw(performance.now(), held && moved); place(); requestAnimationFrame(tick); }; watch(hero, (v) => { on = v; if (v && !busy) tick(); }); tick(); if (!still) setTimeout(() => z.stop === 0 && !playing && !held && z.jam(), 1400);
   })();
