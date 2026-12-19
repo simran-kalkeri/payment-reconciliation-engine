@@ -13,11 +13,12 @@ $("#theme").onclick = () => { root.dataset.theme = isDark() ? "light" : "dark"; 
     { up: ["L4"], down: ["B5"], head: `${inr(L.L4.gross - B.B5.gross)} short`, text: "The reference is right and the amount isn’t. They are matched, and the gap goes on the report." },
     { up: ["L5"], down: ["B6"], pass: 5 }, { up: ["L6"], down: ["B7"], head: "Nearly the same reference", text: `The bank cut one to 12 characters and swapped two in the other. The model is ${sure("L5")}% and ${sure("L6")}% sure.` },
     { up: ["L7", "L8", "L9"], down: ["B8"], head: "Three payments in one payout", text: `${inr(L.L7.gross)} + ${inr(L.L8.gross)} + ${inr(L.L9.gross)} = ${inr(B.B8.gross)}. No other set of open payments adds up to it.` },
-    { up: ["L11", "L12"], down: ["B9"], tie: true, head: "It’s stuck", text: `Both of these fit the ${inr(B.B9.gross)} equally well, so the engine won’t guess. You pick.` },
+    { up: ["L11", "L12"], down: ["B9"], tie: true, head: "It’s stuck", text: `The bank’s ${B.B9.reference.slice(0, 7)}… is one letter away from both of these, and all are ${inr(B.B9.gross)}. The engine won’t guess, so you decide.` },
     { up: ["L10"], down: [] }, { up: [], down: ["B10"] },
   ];
-  const hero = $(".hero"), canvas = $("#zip"), pull = $("#pull"), go = $("#go"), box = $("#tags"), head = $("#t-head"), text = $("#t-text"), first = [head.textContent, text.textContent]; let z = null, unit = 90, held = false, playing = 0, picked = null, shown = -1, limit = 0;
+  const hero = $(".hero"), canvas = $("#zip"), pull = $("#pull"), go = $("#go"), choice = $("#choice"), box = $("#tags"), head = $("#t-head"), text = $("#t-text"), first = [head.textContent, text.textContent]; let z = null, unit = 90, held = false, playing = 0, picked = null, shown = -1, limit = 0;
   for (const s of SLOTS) { const k = Math.max(s.up.length, s.down.length); s.k = k; s.tags = [...s.up.map((id, i) => [id, 1, i, s.up.length]), ...s.down.map((id, i) => [id, -1, i, s.down.length])].map(([id, dir, i, n]) => { const r = dir > 0 ? L[id] : B[id], e = document.createElement(s.tie && dir > 0 ? "button" : "div"); e.innerHTML = `${inr(r.gross)}<small${r.reference.length > 18 ? ' class="long"' : ""}>${r.reference}</small>`; if (s.tie && dir > 0) { e.tabIndex = -1; e.onclick = () => choose(id); } box.append(e); return { id, e, dir, off: (i - (n - 1) / 2) * (k / n), drop: 0, aim: 0 }; }); }
+  for (const t of SLOTS[7].tags) if (t.dir > 0) { const b = document.createElement("button"), on = (v) => () => t.e.classList.toggle("hot", v); b.className = "btn"; b.textContent = `It’s ${L[t.id].reference.slice(0, 7)}…`; b.onclick = () => { choose(t.id); go.focus({ preventScroll: true }); }; b.onpointerenter = b.onfocus = on(true); b.onpointerleave = b.onblur = on(false); choice.append(b); }
   const total = SLOTS.reduce((t, s) => t + s.k, 0), TIE = 7, END = 8;
   function fit() {
     hero.style.minHeight = "";
@@ -30,12 +31,12 @@ $("#theme").onclick = () => { root.dataset.theme = isDark() ? "light" : "dark"; 
   function set(n, now) { z.stop = n; limit = picked ? rest(END) : rest(TIE); z.to(rest(n), now); tell(); }
   function tell() {
     const n = z.stop, tie = n === TIE && !picked, end = n === END; [head.textContent, text.textContent] = end ? ["Zipped, with two loose ends", `The engine matched nine and you settled one. ${inr(L.L10.gross)} never arrived and nobody knows what the ${inr(B.B10.gross)} is, so both go on the day’s report.`] : tie ? [SLOTS[TIE].head, SLOTS[TIE].text] : n ? [SLOTS[n - 1].head || SLOTS[n].head, SLOTS[n - 1].text || SLOTS[n].text] : first;
-    go.textContent = end ? "Unzip" : tie ? "Pick a payment" : "Zip it up"; go.disabled = tie || playing > 0; for (const t of SLOTS[TIE].tags) if (t.dir > 0) { t.e.classList.toggle("ask", tie); t.e.tabIndex = tie ? 0 : -1; }
+    go.textContent = end ? "Unzip" : "Zip it up"; go.disabled = playing > 0; go.hidden = tie; choice.hidden = !tie; hero.classList.toggle("stuck", tie); for (const t of SLOTS[TIE].tags) if (t.dir > 0) { t.e.classList.toggle("ask", tie); t.e.tabIndex = tie ? 0 : -1; }
     if (tie && shown !== n) z.jam(); shown = n;
   }
   async function play() { const me = ++playing; tell(); while (z.stop < (picked ? END : TIE)) { set(next(z.stop)); if (still) z.to(rest(z.stop), true); await wait(z.stop === TIE || z.stop === END ? 900 : 2500); if (playing !== me) return; } playing = 0; tell(); }
   const stopPlay = () => { if (playing) { playing = 0; tell(); } };
-  function choose(id) { if (z.stop !== TIE || picked) return; picked = id; for (const t of SLOTS[TIE].tags) if (t.dir > 0) { if (t.id === id) t.off = 0; else { t.off = t.id === "L11" ? -0.62 : 0.62; t.aim = 66; } } set(END); }
+  function choose(id) { if (z.stop !== TIE || picked) return; picked = id; playing = 0; for (const t of SLOTS[TIE].tags) if (t.dir > 0) { if (t.id === id) t.off = 0; else { t.off = t.id === "L11" ? -0.62 : 0.62; t.aim = 66; } } set(END); }
   go.onclick = () => { if (z.stop === END) { picked = null; SLOTS[TIE].tags.forEach((t, i) => { t.aim = 0; if (t.dir > 0) t.off = i - 0.5; }); playing = 0; set(0); } else play(); };
   pull.onclick = () => { if (!moved && z.stop < (picked ? END : TIE)) { stopPlay(); set(next(z.stop)); } }; let moved = false, from = 0, base = 0;
   pull.onpointerdown = (e) => { stopPlay(); held = true; moved = false; from = e.clientX; base = z.at - z.pan; pull.setPointerCapture(e.pointerId); };
@@ -46,28 +47,34 @@ $("#theme").onclick = () => { root.dataset.theme = isDark() ? "light" : "dark"; 
     pull.style.transform = `translate(${(z.at - p + 6).toFixed(1)}px, ${y.toFixed(1)}px)`;
   }
   (async () => {
-    try { const { zip } = await import("./zip.js?v=37"); z = zip(canvas); } catch (e) { console.warn("3D zip unavailable", e); box.remove(); pull.remove(); go.remove(); return; }
+    try { const { zip } = await import("./zip.js?v=39"); z = zip(canvas); } catch (e) { console.warn("3D zip unavailable", e); box.remove(); pull.remove(); go.remove(); return; }
     z.stop = 0; z.theme(isDark()); themed.push(() => z.theme(isDark())); fit(); new ResizeObserver(fit).observe(hero); document.fonts.ready.then(fit);
     let on = true, busy = false; const tick = () => { busy = on; if (!on) return; z.draw(performance.now(), held && moved); place(); requestAnimationFrame(tick); }; watch(hero, (v) => { on = v; if (v && !busy) tick(); }); tick(); if (!still) setTimeout(() => z.stop === 0 && !playing && !held && z.jam(), 1400);
   })();
 }
 
-/* ---------- 9,062 teeth ---------- */
-{
-  const c = $("#teeth"), g = c.getContext("2d"), N = D.comparison.stress.model.true_links; let who = "model", run = 0, drawn = 0;
-  const open = {}; for (const k of ["model", "rules"]) { const n = D.comparison.stress[k].missed_links, s = new Set(); let r = 11; const step = N / n; for (let i = 0; i < n; i++) { r = (r * 16807) % 2147483647; s.add(Math.min(N - 1, Math.floor((i + 0.15 + (0.7 * r) / 2147483647) * step))); } open[k] = s; }
-  let per = 0, lines = 0, px = 5, py = 15;
-  function size() { const w = c.clientWidth, small = w < 700; px = small ? 3.6 : 5.2; py = small ? 11 : 15.5; per = Math.floor((w - 14) / px); lines = Math.ceil(N / per); const r = Math.min(2, devicePixelRatio || 1); c.width = w * r; c.height = (lines * py + 10) * r; c.style.height = `${lines * py + 10}px`; g.setTransform(r, 0, 0, r, 0, 0); paint(0, drawn); }
-  function paint(a, b) {
-    const set = open[who], h = py * 0.4; if (a === 0) g.clearRect(0, 0, c.clientWidth, 9999);
-    for (let i = a; i < b; i++) { const row = Math.floor(i / per), k = i % per, x = 7 + (row % 2 ? per - 1 - k : k) * px, y = 5 + row * py + py * 0.5, gone = set.has(i), up = i % 2 ? 1 : -1; if (gone) { g.fillStyle = "#1a0a10"; g.fillRect(x - px * 0.6, y - h, px * 1.6, h * 2); g.fillStyle = "#ff6a55"; g.beginPath(); g.arc(x + px * 0.2, y, px * 0.78, 0, 7); g.fill(); } else { g.fillStyle = i % 2 ? "#f3c264" : "#c98a2b"; g.fillRect(x, y - (up > 0 ? h : h * 0.35), px * 0.72, h * 1.35); } }
-    for (let i = a; i < b; i++) if (set.has(i)) { const row = Math.floor(i / per), k = i % per, x = 7 + (row % 2 ? per - 1 - k : k) * px, y = 5 + row * py + py * 0.5; g.fillStyle = "#ff8a77"; g.beginPath(); g.arc(x + px * 0.2, y, px * 0.95, 0, 7); g.fill(); }
-    let gone = 0; for (const i of set) if (i < b) gone++; $("#r-ok").textContent = num(b - gone); $("#r-open").textContent = num(gone);
+/* ---------- two zips, open by what each one missed ---------- */
+for (const c of document.querySelectorAll("canvas[data-who]")) {
+  const g = c.getContext("2d"), S = D.comparison.stress, miss = S[c.dataset.who].missed_links, most = S.rules.missed_links, out = $(`#r-${c.dataset.who}`); let at = still ? 1 : 0, w = 0, h = 0, run = 0; out.textContent = num(miss);
+  function paint() {
+    const css = getComputedStyle(root), v = (n) => css.getPropertyValue(n).trim(), mid = h * 0.45, end = w - (w * 0.72 * miss) / most, x0 = w * 0.06 + (end - w * 0.06) * at, most2 = h * 0.2, run2 = h * 1.5, gap = (x) => { const p = Math.max(0, Math.min(1, (x - x0) / run2)); return most2 * p * p * (3 - 2 * p); };
+    const side = (d, pad) => { g.beginPath(); g.moveTo(0, mid + d * (gap(0) + pad)); for (let x = 0; x <= w; x += 4) g.lineTo(x, mid + d * (gap(x) + pad)); g.lineTo(w, mid + d * (gap(w) + pad)); g.lineTo(w, d < 0 ? 0 : h * 0.9); g.lineTo(0, d < 0 ? 0 : h * 0.9); g.closePath(); };
+    g.clearRect(0, 0, w, h); g.save();
+    // torn left edge: the closed part carries on
+    g.beginPath(); const n = 9, z = h * 0.05; g.moveTo(w, 0); g.lineTo(z, 0); for (let i = 1; i <= n; i++) g.lineTo(i % 2 ? 0 : z, (h * 0.9 * i) / n); g.lineTo(w, h * 0.9); g.closePath(); g.clip();
+    g.fillStyle = v("--satin"); g.fillRect(0, 0, w, h); const tooth = h * 0.055;
+    for (const d of [-1, 1]) {
+      g.fillStyle = "#2c0d18"; side(d, 0); g.fill(); g.fillStyle = v(d < 0 ? "--cord" : "--quilt"); side(d, tooth * 1.7); g.fill();
+      g.strokeStyle = "#fff3d6bb"; g.lineWidth = Math.max(1.2, h * 0.012); g.setLineDash([h * 0.06, h * 0.04]); g.beginPath(); for (let x = 0; x <= w; x += 4) g.lineTo(x, mid + d * (gap(x) + tooth * 2.7)); g.stroke(); g.setLineDash([]);
+      const step = h * 0.085; for (let i = 0, x = d > 0 ? step / 2 : 0; x < w; i++, x += step) { const y = mid + d * gap(x); g.fillStyle = "#f3c264"; g.fillRect(x, d < 0 ? y - tooth * 1.1 : y - tooth * 0.35, step * 0.46, tooth * 1.45); }
+    }
+    g.restore();
+    const s = h * 0.17, b = g.createLinearGradient(0, mid - s, 0, mid + s); b.addColorStop(0, "#ffe2a0"); b.addColorStop(0.5, "#e8a63a"); b.addColorStop(1, "#a96f1e"); g.save(); g.shadowColor = "#0008"; g.shadowBlur = h * 0.07; g.shadowOffsetY = h * 0.03; g.fillStyle = b;
+    g.beginPath(); g.roundRect(x0 - s * 0.9, mid - s * 0.72, s * 2, s * 1.44, s * 0.42); g.fill(); g.beginPath(); g.roundRect(x0 - s * 0.42, mid - s * 0.2, s * 0.84, h * 0.5, s * 0.4); g.roundRect(x0 - s * 0.16, mid + h * 0.17, s * 0.32, h * 0.2, s * 0.16); g.fill("evenodd"); g.restore();
   }
-  const WHY = { model: "It missed the 43 open ones, and set 62 records aside for a person instead of guessing.", rules: "The older fixed rules miss 203." };
-  function start() { $("#r-why").textContent = WHY[who]; cancelAnimationFrame(run); drawn = 0; paint(0, 0); if (still) { drawn = N; return paint(0, N); } const t0 = performance.now(); const step = (now) => { const p = Math.min(1, (now - t0) / 2600), b = Math.round(N * (1 - (1 - p) ** 2)), a = drawn; drawn = b; paint(a, b); if (a === 0) paint(0, b); if (p < 1) run = requestAnimationFrame(step); }; run = requestAnimationFrame(step); }
-  document.querySelectorAll("[data-who]").forEach((b) => (b.onclick = () => { who = b.dataset.who; document.querySelectorAll("[data-who]").forEach((x) => { x.classList.toggle("on", x === b); x.setAttribute("aria-pressed", x === b); }); start(); }));
-  let w0 = 0; new ResizeObserver(() => { if (c.clientWidth !== w0) { w0 = c.clientWidth; size(); } }).observe(c); let done = false; watch(c, (v) => { if (v && !done) { done = true; start(); } });
+  function close() { if (still) return paint(); const t0 = performance.now(), step = (now) => { const p = Math.min(1, Math.max(0, now - t0) / 2200); at = 1 - (1 - p) ** 3; paint(); if (p < 1) run = requestAnimationFrame(step); }; cancelAnimationFrame(run); run = requestAnimationFrame(step); }
+  new ResizeObserver(() => { if (c.clientWidth === w) return; w = c.clientWidth; h = w < 700 ? 104 : 132; const r = Math.min(2, devicePixelRatio || 1); c.width = w * r; c.height = h * r; c.style.height = `${h}px`; g.setTransform(r, 0, 0, r, 0, 0); paint(); }).observe(c);
+  themed.push(paint); let done = false; watch(c, (v) => { if (v && !done) { done = true; close(); } });
 }
 
 /* ---------- a bank statement ---------- */

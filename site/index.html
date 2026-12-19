@@ -12,7 +12,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Alfa+Slab+One&family=Geologica:wght@400;600;800&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="assets/style.css?v=37">
+<link rel="stylesheet" href="assets/style.css?v=39">
 <script>document.documentElement.dataset.theme = localStorage.getItem("zip-theme") || "light";</script>
 <script type="importmap">{ "imports": { "three": "https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js" } }</script>
 </head>
@@ -31,16 +31,16 @@
   </div>
   <p class="side a">Ledger</p><p class="side b">Bank file</p>
   <div class="told" aria-live="polite"><h2 id="t-head">Pull the zip</h2><p id="t-text">Twelve payments from an example day, matched by the real engine. Strongest proof goes first.</p></div>
-  <div class="acts"><button id="go" class="btn">Zip it up</button></div>
+  <div class="acts"><div id="choice" hidden></div><button id="go" class="btn">Zip it up</button></div>
 </header>
 
 <main>
 <section id="results" class="results">
   <div class="split"><h2>9,062 matches to find, not one wrong</h2>
-    <div><p>Each tooth is one match hidden in a made-up test set I built to be nasty: cut references, split payments, undeclared fees. <span id="r-why"></span></p>
-    <div class="pick" role="group" aria-label="Which matcher"><button data-who="model" class="on">With the model</button><button data-who="rules">Rules only</button></div></div></div>
-  <canvas id="teeth" role="img" aria-label="9,062 zip teeth, one per match"></canvas>
-  <dl><div><dd id="r-ok">0</dd><dt>found</dt></div><div><dd id="r-open">0</dd><dt>missed</dt></div><div><dd>0</dd><dt>wrong</dt></div></dl>
+    <p>I hid them in a made-up test set full of cut references, split payments and undeclared fees. The longer a zip stays open, the more matches it missed.</p></div>
+  <figure><figcaption><b>Older fixed rules</b><span><b id="r-rules"></b> missed</span></figcaption><canvas data-who="rules" role="img" aria-label="A zip left far open"></canvas></figure>
+  <figure><figcaption><b>With the model</b><span><b id="r-model"></b> missed</span></figcaption><canvas data-who="model" role="img" aria-label="A zip almost closed"></canvas></figure>
+  <p class="fine">The open parts are to scale. The closed parts are cut short, because thousands of matches would never fit here. The model also set 62 records aside for a person instead of guessing.</p>
 </section>
 
 <section id="files" class="files">
@@ -75,7 +75,7 @@ docker compose up -d --wait db
 </main>
 
 <footer><p>Made by Simran Kalkeri with Python and PostgreSQL.</p><p><a href="https://github.com/simran-kalkeri/payment-reconciliation-engine/blob/main/docs/write-up.md">How it was tested</a><a href="https://github.com/simran-kalkeri/payment-reconciliation-engine/blob/main/docs/business-rules.md">Matching rules</a><a href="https://github.com/simran-kalkeri/payment-reconciliation-engine/tree/main/artifacts/evidence">Evidence files</a></p></footer>
-<script src="assets/data.js?v=37"></script>
-<script type="module" src="assets/app.js?v=37"></script>
+<script src="assets/data.js?v=39"></script>
+<script type="module" src="assets/app.js?v=39"></script>
 </body>
 </html>
